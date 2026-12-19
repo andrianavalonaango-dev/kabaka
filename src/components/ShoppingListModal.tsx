@@ -46,7 +46,7 @@ export const ShoppingListModal: React.FC<ShoppingListModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-      <div className="w-full max-w-[460px] max-h-[88dvh] bg-[#FAFDFC] rounded-t-[32px] sm:rounded-[32px] overflow-hidden shadow-2xl flex flex-col animate-pop">
+      <div className="w-full max-w-[460px] max-h-[88dvh] bg-[#FAF6F0] rounded-t-[32px] sm:rounded-[32px] overflow-hidden shadow-2xl flex flex-col animate-pop">
         {/* Header */}
         <div className="px-5 pt-5 pb-4 bg-white border-b border-mint-100 shrink-0">
           <div className="flex items-center justify-between">

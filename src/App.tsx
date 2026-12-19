@@ -63,12 +63,12 @@ export default function App() {
   // Chargement initial de la session Supabase Auth
   if (store.authLoading) {
     return (
-      <div className="min-h-[100dvh] w-full flex items-center justify-center bg-gradient-to-b from-[#F5FBF9] to-[#EEF7F4]">
+      <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[#FAF6F0]">
         <div className="flex flex-col items-center gap-3 animate-pop">
-          <div className="w-12 h-12 rounded-2xl bg-coral-500/15 flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full border-2 border-coral-500 border-t-transparent animate-spin" />
+          <div className="w-12 h-12 rounded-2xl bg-[#FBEAE6] flex items-center justify-center">
+            <div className="w-6 h-6 rounded-full border-2 border-[#8E0E0E] border-t-transparent animate-spin" />
           </div>
-          <p className="text-xs font-bold text-ink-500">Connexion à Kabaka...</p>
+          <p className="text-xs font-bold text-[#7A6F6A]">Connexion à Kabaka...</p>
         </div>
       </div>
     );
@@ -100,7 +100,7 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] w-full flex justify-center">
-      <main className="relative w-full max-w-[460px] min-h-[100dvh] bg-gradient-to-b from-[#F5FBF9] via-[#F8FCFB] to-[#EEF7F4] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-[38px] sm:shadow-[0_24px_60px_-15px_rgba(31,41,55,0.14)] sm:border sm:border-white/90 overflow-x-clip">
+      <main className="relative w-full max-w-[460px] min-h-[100dvh] bg-[#FAF6F0] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-[38px] sm:shadow-[0_24px_60px_-15px_rgba(31,24,21,0.12)] sm:border sm:border-[#F5DFCC]/80 overflow-x-clip">
         {activeTab === 'home' && (
           <HomePage
             recipes={state.recipes}

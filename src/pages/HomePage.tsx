@@ -80,15 +80,15 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Header */}
       <header className="flex items-center justify-between pt-2">
         <div>
-          <h1 className="text-[28px] font-extrabold tracking-tight text-coral-500 leading-none">
+          <h1 className="text-[28px] font-extrabold tracking-tight text-[#8E0E0E] leading-none">
             Kabaka
           </h1>
           <button
             type="button"
             onClick={() => onNavigate('profile')}
-            className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-500 hover:text-coral-500 transition-colors"
+            className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#7A6F6A] hover:text-[#8E0E0E] transition-colors"
           >
-            <Users className="w-3 h-3" />
+            <Users className="w-3 h-3 text-[#8E0E0E]" />
             <span>{circleName || `Bonjour ${activeUser}`}</span>
           </button>
         </div>
@@ -98,7 +98,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             type="button"
             onClick={() => onNavigate('planning')}
             aria-label="Planning de la semaine"
-            className="w-10 h-10 rounded-full bg-white shadow-card border border-mint-100/80 text-ink-600 hover:text-coral-500 flex items-center justify-center transition-colors"
+            className="w-10 h-10 rounded-full bg-white shadow-sm border border-[#F5DFCC]/70 text-[#8E0E0E] hover:bg-[#FBEAE6]/60 flex items-center justify-center transition-colors"
           >
             <MapPin className="w-[18px] h-[18px]" strokeWidth={1.9} />
           </button>
@@ -106,7 +106,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             type="button"
             onClick={() => onNavigate('profile')}
             aria-label="Profil et cercle familial"
-            className="w-10 h-10 rounded-full bg-white shadow-card border border-mint-100/80 text-ink-600 hover:text-coral-500 flex items-center justify-center transition-colors"
+            className="w-10 h-10 rounded-full bg-white shadow-sm border border-[#F5DFCC]/70 text-[#8E0E0E] hover:bg-[#FBEAE6]/60 flex items-center justify-center transition-colors"
           >
             <UserCircle2 className="w-[20px] h-[20px]" strokeWidth={1.9} />
           </button>
@@ -121,41 +121,43 @@ export const HomePage: React.FC<HomePageProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('profile')}
-          className="w-full bg-gradient-to-r from-[#FFF4F0] to-white rounded-2xl px-4 py-3 border border-coral-200 shadow-card flex items-center gap-3 text-left hover:border-coral-300 transition-all"
+          className="w-full bg-white rounded-2xl px-4 py-3 border border-[#F0D6D2] shadow-sm flex items-center gap-3 text-left hover:border-[#8E0E0E]/30 transition-all"
         >
-          <span className="w-9 h-9 rounded-xl bg-coral-500 text-white flex items-center justify-center shrink-0">
+          <span className="w-9 h-9 rounded-xl bg-[#8E0E0E] text-white flex items-center justify-center shrink-0">
             <Mail className="w-4 h-4" />
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-[13px] font-extrabold text-ink-900 truncate">
+            <p className="text-[13px] font-extrabold text-[#1F1815] truncate">
               {pendingInvitations.length === 1
                 ? `${pendingInvitations[0].senderName} vous invite dans « ${pendingInvitations[0].circleName} »`
                 : `${pendingInvitations.length} invitations en attente`}
             </p>
-            <p className="text-[11px] font-semibold text-coral-600">
+            <p className="text-[11px] font-semibold text-[#8E0E0E]">
               Touchez pour ouvrir l’espace Invitations
             </p>
           </div>
-          <ChevronRight className="w-4 h-4 text-coral-500 shrink-0" />
+          <span className="w-7 h-7 rounded-full bg-[#FBECEE] text-[#8E0E0E] flex items-center justify-center shrink-0">
+            <ChevronRight className="w-4 h-4" />
+          </span>
         </button>
       )}
 
       {/* Search Bar */}
       <div className="relative">
-        <Search className="w-[18px] h-[18px] text-ink-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-[18px] h-[18px] text-[#8C837E] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Rechercher un plat ou un ingrédient..."
-          className="w-full h-12 pl-11 pr-10 rounded-2xl bg-white border border-mint-100/80 shadow-card text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-300 transition-all"
+          className="w-full h-12 pl-11 pr-10 rounded-full bg-white border border-[#F5DFCC]/70 shadow-sm text-[14px] text-[#1F1815] placeholder:text-[#8C837E] focus:outline-none focus:ring-2 focus:ring-[#8E0E0E]/20 focus:border-[#8E0E0E]/50 transition-all"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
             aria-label="Effacer la recherche"
-            className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-mint-50 text-ink-500 flex items-center justify-center hover:bg-mint-100"
+            className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[#FDECE0] text-[#8E0E0E] flex items-center justify-center hover:bg-[#FBEAE6]"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -166,11 +168,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       {!isFiltering && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-[16px] font-extrabold text-ink-900 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-coral-500" />
+            <h2 className="text-[16px] font-extrabold text-[#1F1815] flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#8E0E0E]" />
               Plat du jour
             </h2>
-            <span className="text-[11.5px] font-semibold text-mint-600">
+            <span className="text-[11.5px] font-bold text-[#8E0E0E]">
               {recipeOfDay ? 'À la une' : 'Mise en avant'}
             </span>
           </div>
@@ -181,17 +183,32 @@ export const HomePage: React.FC<HomePageProps> = ({
               role="button"
               tabIndex={0}
               onKeyDown={(e) => e.key === 'Enter' && onOpenRecipe(recipeOfDay)}
-              className="group relative bg-white rounded-[28px] overflow-hidden shadow-soft border border-white cursor-pointer transition-transform active:scale-[0.99]"
+              className="group relative bg-white rounded-3xl overflow-hidden shadow-soft border border-[#F5DFCC]/60 cursor-pointer transition-transform active:scale-[0.99]"
             >
-              <div className="relative h-52 overflow-hidden bg-mint-100">
-                <RecipeCover
-                  image={recipeOfDay.image}
-                  title={recipeOfDay.title}
-                  category={recipeOfDay.category}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  iconClassName="w-16 h-16 opacity-60"
+              <div
+                className="relative h-52 overflow-hidden"
+                style={{
+                  background:
+                    'linear-gradient(180deg, #FCE3C8 0%, #F4B886 35%, #C4492E 75%, #9E2A20 100%)',
+                }}
+              >
+                {recipeOfDay.image && (
+                  <RecipeCover
+                    image={recipeOfDay.image}
+                    title={recipeOfDay.title}
+                    category={recipeOfDay.category}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    iconClassName="w-16 h-16 opacity-60"
+                  />
+                )}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background: recipeOfDay.image
+                      ? 'linear-gradient(180deg, rgba(252,227,200,0.12) 0%, rgba(196,73,46,0.35) 55%, rgba(158,42,32,0.88) 100%)'
+                      : 'linear-gradient(180deg, rgba(252,227,200,0.15) 0%, rgba(196,73,46,0.55) 60%, rgba(158,42,32,0.92) 100%)',
+                  }}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-ink-900/65 via-ink-900/15 to-transparent" />
 
                 <button
                   type="button"
@@ -200,8 +217,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     onToggleFavorite(recipeOfDay.id);
                   }}
                   aria-label="Ajouter aux favoris"
-                  className={`absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/90 backdrop-blur-md flex items-center justify-center shadow-sm transition-transform active:scale-90 ${
-                    recipeOfDay.isFavorite ? 'text-coral-500' : 'text-ink-500'
+                  className={`absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-[#FFFDFB]/90 backdrop-blur-md flex items-center justify-center shadow-sm transition-transform active:scale-90 ${
+                    recipeOfDay.isFavorite ? 'text-[#8E0E0E]' : 'text-[#8E0E0E]/80'
                   }`}
                 >
                   <Heart
@@ -210,38 +227,44 @@ export const HomePage: React.FC<HomePageProps> = ({
                   />
                 </button>
 
-                <div className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md text-[11.5px] font-bold text-ink-900 flex items-center gap-1.5 shadow-sm">
-                  <Clock className="w-3.5 h-3.5 text-coral-500" />
+                <div className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#FFFDFB]/90 backdrop-blur-md text-[11.5px] font-bold text-[#1F1815] flex items-center gap-1.5 shadow-sm">
+                  <Clock className="w-3.5 h-3.5 text-[#8E0E0E]" />
                   {recipeOfDay.prepTime + (recipeOfDay.cookTime ?? 0)} min
                 </div>
 
                 <div className="absolute bottom-4 inset-x-4 flex items-end justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-coral-200 mb-0.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-white/90 mb-0.5 drop-shadow-sm">
                       {recipeOfDay.category} · {recipeOfDay.servings} pers.
                     </p>
-                    <h3 className="text-[20px] font-extrabold text-white leading-tight truncate">
+                    <h3 className="text-[20px] font-extrabold text-white leading-tight truncate drop-shadow-sm">
                       {recipeOfDay.title}
                     </h3>
                   </div>
-                  <span className="px-4 py-2 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-[12.5px] font-bold shadow-coral shrink-0 transition-colors">
+                  <span className="px-4 py-2 rounded-full bg-[#8E0E0E] hover:bg-[#730B0B] text-white text-[12.5px] font-bold shadow-bordeaux shrink-0 transition-colors">
                     Découvrir
                   </span>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="bg-gradient-to-br from-white via-[#FAFDFC] to-mint-50 rounded-[28px] p-5 shadow-soft border border-mint-200/80 space-y-4">
+            <div
+              className="rounded-3xl p-5 shadow-soft border border-[#F5DFCC] space-y-4 text-white"
+              style={{
+                background:
+                  'linear-gradient(170deg, #FCE3C8 0%, #F4B886 32%, #C4492E 75%, #9E2A20 100%)',
+              }}
+            >
               <div className="flex items-start gap-3.5">
-                <span className="w-12 h-12 rounded-2xl bg-coral-50 text-coral-500 flex items-center justify-center shrink-0">
+                <span className="w-12 h-12 rounded-2xl bg-[#FFFDFB]/90 text-[#8E0E0E] flex items-center justify-center shrink-0 shadow-sm">
                   <Sparkles className="w-6 h-6" strokeWidth={1.9} />
                 </span>
                 <div className="space-y-1">
-                  <h3 className="text-[15.5px] font-extrabold text-ink-900">
+                  <h3 className="text-[15.5px] font-extrabold text-[#1F1815]">
                     À quoi sert cette section ?
                   </h3>
-                  <p className="text-[12.5px] text-ink-500 leading-relaxed">
-                    Le <span className="font-semibold text-ink-900">Plat du jour</span> met automatiquement en avant une recette phare de votre carnet avec son temps de préparation et un accès rapide aux étapes.
+                  <p className="text-[12.5px] text-white/95 leading-relaxed font-medium drop-shadow-sm">
+                    Le <span className="font-bold">Plat du jour</span> met automatiquement en avant une recette phare de votre carnet avec son temps de préparation et un accès rapide aux étapes.
                   </p>
                 </div>
               </div>
@@ -249,7 +272,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('add')}
-                  className="h-10 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white text-[12.5px] font-bold flex items-center justify-center gap-1.5 shadow-coral transition-colors"
+                  className="h-10 rounded-full bg-[#8E0E0E] hover:bg-[#730B0B] text-white text-[12.5px] font-bold flex items-center justify-center gap-1.5 shadow-bordeaux transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   Ajouter un plat
@@ -257,9 +280,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('import')}
-                  className="h-10 rounded-2xl bg-white hover:bg-mint-50 border border-mint-200 text-ink-900 text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  className="h-10 rounded-full bg-[#FFFDFB]/95 hover:bg-white text-[#1F1815] text-[12.5px] font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                 >
-                  <ScanLine className="w-3.5 h-3.5 text-mint-600" />
+                  <ScanLine className="w-3.5 h-3.5 text-[#8E0E0E]" />
                   Importer
                 </button>
               </div>
@@ -323,11 +346,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       {!isFiltering && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-[16px] font-extrabold text-ink-900">À cuisiner</h2>
+            <h2 className="text-[16px] font-extrabold text-[#1F1815]">À cuisiner</h2>
             <button
               type="button"
               onClick={() => onNavigate('planning')}
-              className="text-xs font-bold text-coral-500 inline-flex items-center gap-0.5"
+              className="text-xs font-bold text-[#8E0E0E] hover:text-[#730B0B] inline-flex items-center gap-0.5 transition-colors"
             >
               Planning <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -337,41 +360,43 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onOpenRecipe(nextToCook.recipe)}
-              className="w-full bg-white rounded-3xl p-3 border border-coral-200/70 shadow-card flex items-center gap-3.5 text-left hover:border-coral-300 transition-all active:scale-[0.99]"
+              className="w-full bg-white rounded-3xl p-3 border border-[#F5DFCC]/70 shadow-sm flex items-center gap-3.5 text-left hover:border-[#8E0E0E]/30 transition-all active:scale-[0.99]"
             >
-              <RecipeCover
-                image={nextToCook.recipe.image}
-                title={nextToCook.recipe.title}
-                category={nextToCook.recipe.category}
-                className="w-[72px] h-[72px] rounded-2xl object-cover shrink-0"
-                iconClassName="w-7 h-7"
-              />
+              <div className="w-[72px] h-[72px] rounded-2xl overflow-hidden bg-[#FDECE0] shrink-0">
+                <RecipeCover
+                  image={nextToCook.recipe.image}
+                  title={nextToCook.recipe.title}
+                  category={nextToCook.recipe.category}
+                  className="w-full h-full object-cover"
+                  iconClassName="w-7 h-7"
+                />
+              </div>
               <div className="flex-1 min-w-0">
-                <span className="inline-block px-2 py-0.5 rounded-full bg-coral-50 text-coral-600 text-[10.5px] font-bold capitalize mb-1">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FBEAE6] text-[#8E0E0E] text-[10.5px] font-bold capitalize mb-1">
                   {nextToCook.label}
                 </span>
-                <h3 className="text-[15px] font-bold text-ink-900 truncate">
+                <h3 className="text-[15px] font-bold text-[#1F1815] truncate">
                   {nextToCook.recipe.title}
                 </h3>
-                <p className="text-[12px] text-ink-500 mt-0.5">
+                <p className="text-[12px] text-[#7A6F6A] mt-0.5">
                   Par {nextToCook.by} · {nextToCook.recipe.prepTime + (nextToCook.recipe.cookTime ?? 0)} min
                 </p>
               </div>
-              <span className="w-9 h-9 rounded-full bg-mint-50 text-mint-600 flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-full bg-[#FBECEE] text-[#8E0E0E] flex items-center justify-center shrink-0">
                 <ChevronRight className="w-4 h-4" />
               </span>
             </button>
           ) : (
-            <div className="bg-white rounded-3xl p-4 border border-dashed border-mint-200 shadow-card flex items-start gap-3.5">
-              <span className="w-10 h-10 rounded-2xl bg-pastel-sky text-pastel-sky-text flex items-center justify-center shrink-0">
+            <div className="bg-white rounded-3xl p-4 border border-[#F5DFCC]/80 shadow-sm flex items-start gap-3.5">
+              <span className="w-10 h-10 rounded-2xl bg-[#FDECE0] text-[#8E0E0E] flex items-center justify-center shrink-0">
                 <CalendarClock className="w-5 h-5" strokeWidth={1.9} />
               </span>
               <div className="space-y-1">
-                <p className="text-[13.5px] font-bold text-ink-900">
+                <p className="text-[13.5px] font-bold text-[#1F1815]">
                   Votre prochain repas s’affiche ici
                 </p>
-                <p className="text-[12px] text-ink-500 leading-relaxed">
-                  Planifiez un plat dans l’onglet <span className="font-semibold text-ink-900">Planning</span> ou créez une recette pour savoir immédiatement quoi cuisiner.
+                <p className="text-[12px] text-[#7A6F6A] leading-relaxed">
+                  Planifiez un plat dans l’onglet <span className="font-semibold text-[#1F1815]">Planning</span> ou créez une recette pour savoir immédiatement quoi cuisiner.
                 </p>
               </div>
             </div>
@@ -448,8 +473,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                         onToggleFavorite(recipe.id);
                       }}
                       aria-label="Favori"
-                      className={`absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm ${
-                        recipe.isFavorite ? 'text-coral-500' : 'text-ink-400'
+                      className={`absolute top-2 right-2 w-7 h-7 rounded-full bg-[#FFFDFB]/90 backdrop-blur-sm flex items-center justify-center shadow-sm ${
+                        recipe.isFavorite ? 'text-[#8E0E0E]' : 'text-[#8E0E0E]/60'
                       }`}
                     >
                       <Heart

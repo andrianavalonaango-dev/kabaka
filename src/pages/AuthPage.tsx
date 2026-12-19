@@ -32,7 +32,7 @@ interface AuthPageProps {
 
 function KabakaPotLogo() {
   return (
-    <div className="w-16 h-16 rounded-[22px] bg-gradient-to-br from-[#FF8C6B] to-coral-500 shadow-coral flex items-center justify-center ring-[5px] ring-white">
+    <div className="w-16 h-16 rounded-[22px] bg-gradient-to-br from-[#9E2A20] to-[#8E0E0E] shadow-bordeaux flex items-center justify-center ring-[5px] ring-white">
       <svg
         viewBox="0 0 36 36"
         fill="none"
@@ -140,7 +140,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-full flex justify-center">
-      <main className="relative w-full max-w-[460px] min-h-[100dvh] bg-gradient-to-b from-[#F5FBF9] via-[#F8FCFB] to-[#EEF7F4] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-[38px] sm:shadow-[0_24px_60px_-15px_rgba(31,41,55,0.14)] sm:border sm:border-white/90 px-6 py-8 flex flex-col justify-between overflow-x-clip">
+      <main className="relative w-full max-w-[460px] min-h-[100dvh] bg-[#FAF6F0] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-[38px] sm:shadow-[0_24px_60px_-15px_rgba(31,24,21,0.12)] sm:border sm:border-[#F5DFCC]/80 px-6 py-8 flex flex-col justify-between overflow-x-clip">
         <div className="space-y-6 animate-screen">
           {/* Brand Header */}
           <div className="flex flex-col items-center text-center pt-4 space-y-3">
@@ -245,7 +245,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Ex. Nadia"
-                      className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+                      className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
                     />
                   </div>
                 </div>
@@ -262,7 +262,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       value={circleName}
                       onChange={(e) => setCircleName(e.target.value)}
                       placeholder="Ex. Cuisine familiale"
-                      className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+                      className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
                     />
                   </div>
                 </div>
@@ -283,7 +283,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="vous@exemple.com"
-                    className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+                    className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
                   />
                 </div>
               </div>
@@ -319,7 +319,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimum 6 caractères"
-                    className="w-full h-12 pl-10 pr-11 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+                    className="w-full h-12 pl-10 pr-11 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
                   />
                   <button
                     type="button"

@@ -222,7 +222,7 @@ export const ImportPage: React.FC<ImportPageProps> = ({
                 if (urlError) setUrlError(null);
               }}
               placeholder="Coller un lien (Marmiton, 750g...)"
-              className="w-full h-12 pl-10 pr-10 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[13.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+              className="w-full h-12 pl-10 pr-10 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[13.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
             />
             {url && (
               <button

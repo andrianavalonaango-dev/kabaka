@@ -3,6 +3,16 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --kabaka-bg: #FAF6F0;
+    --kabaka-surface: #FFFFFF;
+    --kabaka-primary: #8E0E0E;
+    --kabaka-primary-hover: #730B0B;
+    --kabaka-ink: #1F1815;
+    --kabaka-muted: #7A6F6A;
+    --kabaka-inactive: #8C837E;
+  }
+
   html {
     font-family: 'Plus Jakarta Sans', 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -10,10 +20,11 @@
   }
 
   body {
-    background: linear-gradient(160deg, #E6F4F1 0%, #EEF8F5 45%, #E3F3EF 100%);
+    background-color: #FAF6F0;
+    background: linear-gradient(180deg, #FAF6F0 0%, #F7EFE4 100%);
     min-height: 100vh;
     min-height: 100dvh;
-    color: #1F2937;
+    color: #1F1815;
     overflow-x: hidden;
   }
 }
@@ -77,7 +88,7 @@
 }
 
 .animate-shimmer {
-  background: linear-gradient(90deg, #F3F4F6 25%, #E6F4F1 50%, #F3F4F6 75%);
+  background: linear-gradient(90deg, #F5EDE2 25%, #FDECE0 50%, #F5EDE2 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite ease-in-out;
 }

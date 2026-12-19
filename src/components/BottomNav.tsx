@@ -70,7 +70,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none flex justify-center px-3 pb-safe">
       <nav
         aria-label="Navigation principale"
-        className="pointer-events-auto relative w-full max-w-[440px] bg-white/95 backdrop-blur-md rounded-[28px] shadow-nav border border-white/80 h-[66px] px-3 flex items-center justify-between"
+        className="pointer-events-auto relative w-full max-w-[440px] bg-white/95 backdrop-blur-md rounded-[28px] shadow-nav border border-[#F5DFCC]/60 h-[66px] px-3 flex items-center justify-between"
       >
         {/* Left Tabs */}
         <div className="flex items-center flex-1 justify-around">
@@ -82,43 +82,43 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 type="button"
                 onClick={() => onSelect(item.id)}
                 className={`relative flex flex-col items-center justify-center gap-0.5 w-16 h-12 rounded-2xl transition-all duration-200 ${
-                  active ? 'text-coral-500' : 'text-ink-400 hover:text-ink-600'
+                  active ? 'text-[#8E0E0E]' : 'text-[#8C837E] hover:text-[#1F1815]'
                 }`}
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
               >
                 {item.icon}
                 {item.id === 'profile' && pendingInvitesCount > 0 && (
-                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-coral-500 text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-[#8E0E0E] text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
                     {pendingInvitesCount}
                   </span>
                 )}
-                <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-70'}`}>
+                <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-80'}`}>
                   {item.label}
                 </span>
                 {active && (
-                  <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-coral-500" />
+                  <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-[#8E0E0E]" />
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* Center Floating Coral Button (Casserole) */}
+        {/* Center Floating Bordeaux Button (Casserole) */}
         <div className="relative flex flex-col items-center justify-center w-[74px] shrink-0">
           <button
             type="button"
             onClick={() => onSelect('add')}
             aria-label="Ajouter une recette"
-            className={`absolute -top-[34px] w-[62px] h-[62px] rounded-full flex items-center justify-center text-white transition-all duration-200 active:scale-95 ring-[5px] ring-[#F4FAF8] shadow-coral ${
+            className={`absolute -top-[34px] w-[62px] h-[62px] rounded-full flex items-center justify-center text-white transition-all duration-200 active:scale-95 ring-[5px] ring-[#FAF6F0] shadow-bordeaux ${
               activeTab === 'add'
-                ? 'bg-coral-600 scale-105'
-                : 'bg-gradient-to-br from-[#FF8C6B] to-coral-500 hover:scale-105'
+                ? 'bg-[#730B0B] scale-105'
+                : 'bg-[#8E0E0E] hover:bg-[#730B0B] hover:scale-105'
             }`}
           >
             <CookingPotGlyph className="w-[30px] h-[30px]" />
           </button>
-          <span className={`mt-7 text-[10px] font-semibold ${activeTab === 'add' ? 'text-coral-500' : 'text-ink-400'}`}>
+          <span className={`mt-7 text-[10px] font-semibold ${activeTab === 'add' ? 'text-[#8E0E0E]' : 'text-[#8C837E]'}`}>
             Ajouter
           </span>
         </div>
@@ -133,22 +133,22 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 type="button"
                 onClick={() => onSelect(item.id)}
                 className={`relative flex flex-col items-center justify-center gap-0.5 w-16 h-12 rounded-2xl transition-all duration-200 ${
-                  active ? 'text-coral-500' : 'text-ink-400 hover:text-ink-600'
+                  active ? 'text-[#8E0E0E]' : 'text-[#8C837E] hover:text-[#1F1815]'
                 }`}
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
               >
                 {item.icon}
                 {item.id === 'profile' && pendingInvitesCount > 0 && (
-                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-coral-500 text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-[#8E0E0E] text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
                     {pendingInvitesCount}
                   </span>
                 )}
-                <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-70'}`}>
+                <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-80'}`}>
                   {item.label}
                 </span>
                 {active && (
-                  <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-coral-500" />
+                  <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-[#8E0E0E]" />
                 )}
               </button>
             );

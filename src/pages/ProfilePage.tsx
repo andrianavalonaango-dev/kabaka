@@ -157,7 +157,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       <InstallPromptBanner />
 
       {/* Circle identity card */}
-      <section className="bg-gradient-to-br from-[#FFF6F3] to-white rounded-[28px] p-4 shadow-soft border border-coral-100 space-y-3.5">
+      <section className="bg-gradient-to-br from-[#FFF2E6] to-white rounded-[28px] p-4 shadow-soft border border-coral-100 space-y-3.5">
         <div className="flex items-center gap-3.5">
           <div className="w-14 h-14 rounded-2xl bg-coral-500 text-white flex items-center justify-center shadow-coral shrink-0">
             <Users className="w-7 h-7" />
@@ -245,7 +245,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Prénom ou surnom"
-            className="w-full h-11 px-3.5 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[13.5px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+            className="w-full h-11 px-3.5 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[13.5px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
           />
           <input
             type="email"
@@ -253,7 +253,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Adresse email"
-            className="w-full h-11 px-3.5 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[13.5px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+            className="w-full h-11 px-3.5 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[13.5px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
           />
 
           <div className="flex items-center gap-2">
@@ -316,7 +316,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   .map((inv) => (
                     <div
                       key={inv.id}
-                      className="rounded-2xl p-3 bg-gradient-to-br from-[#FFF6F3] to-white border border-coral-200/80 space-y-2.5 animate-pop"
+                      className="rounded-2xl p-3 bg-gradient-to-br from-[#FFF2E6] to-white border border-coral-200/80 space-y-2.5 animate-pop"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -710,7 +710,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     value={newPwd}
                     onChange={(e) => setNewPwd(e.target.value)}
                     placeholder="Nouveau mot de passe (min. 6 caractères)"
-                    className="w-full h-10 pl-9 pr-10 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+                    className="w-full h-10 pl-9 pr-10 rounded-xl border border-gray-200 bg-[#FAF6F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
                   />
                   <button
                     type="button"
@@ -728,7 +728,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   value={confirmPwd}
                   onChange={(e) => setConfirmPwd(e.target.value)}
                   placeholder="Confirmer le nouveau mot de passe"
-                  className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+                  className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAF6F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
                 />
               </>
             ) : (
@@ -738,7 +738,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 value={resetEmail}
                 onChange={(e) => setResetEmail(e.target.value)}
                 placeholder="Email du compte"
-                className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+                className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAF6F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
               />
             )}
 

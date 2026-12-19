@@ -92,7 +92,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-      <div className="w-full max-w-[460px] max-h-[92dvh] bg-[#FAFDFC] rounded-t-[32px] sm:rounded-[32px] overflow-hidden shadow-2xl flex flex-col animate-pop">
+      <div className="w-full max-w-[460px] max-h-[92dvh] bg-[#FAF6F0] rounded-t-[32px] sm:rounded-[32px] overflow-hidden shadow-2xl flex flex-col animate-pop">
         {isEditing ? (
           <RecipeEditView
             recipe={recipe}

@@ -189,7 +189,7 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                   )}
                 </h2>
 
-                <div className="rounded-[24px] border-[1.5px] border-coral-400/70 bg-gradient-to-br from-[#FFF6F3] to-[#FFECE6] p-3 space-y-2.5 shadow-sm">
+                <div className="rounded-[24px] border-[1.5px] border-[#F0D6D2] bg-gradient-to-br from-[#FFF2E6] to-[#FBEAE6] p-3 space-y-2.5 shadow-sm">
                   {(['midi', 'soir'] as MealSlot[]).map((slot) => {
                     const plan = slot === 'midi' ? midiPlan : soirPlan;
                     const recipe = slot === 'midi' ? midiRecipe : soirRecipe;
