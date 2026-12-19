@@ -7,7 +7,7 @@ import {
   Check,
   Loader2,
   Sparkles,
-  Upload,
+  ImagePlus,
   FileSearch,
   X,
   Info,
@@ -40,10 +40,13 @@ export const ImportPage: React.FC<ImportPageProps> = ({
   const [mode, setMode] = useState<'url' | 'photo'>('url');
   const [loading, setLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [importResult, setImportResult] = useState<ImportUrlResult | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const previewRef = useRef<HTMLElement | null>(null);
 
   const detectedRecipe = importResult?.recipe ?? null;
@@ -83,12 +86,13 @@ export const ImportPage: React.FC<ImportPageProps> = ({
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    // Allow selecting the same file again if needed
-    e.target.value = '';
+  const processImageFile = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Veuillez sélectionner un fichier image (JPG, PNG, WEBP…).');
+      return;
+    }
 
+    setPhotoError(null);
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
@@ -106,6 +110,22 @@ export const ImportPage: React.FC<ImportPageProps> = ({
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    // Allow selecting the same file again if needed
+    e.target.value = '';
+    processImageFile(file);
+  };
+
+  const handleClearPhoto = () => {
+    setPhotoPreview(null);
+    setPhotoError(null);
+    if (importResult?.recipe.source === 'Photo scannée') {
+      setImportResult(null);
+    }
   };
 
   const handleClearUrl = () => {
@@ -237,22 +257,23 @@ export const ImportPage: React.FC<ImportPageProps> = ({
         </form>
       </section>
 
-      {/* Card 2: Scanner / Prendre en photo */}
+      {/* Card 2: Scanner / Importer une photo */}
       <section className="space-y-2.5">
         <div className="flex items-center gap-2 px-0.5">
           <Camera className="w-[18px] h-[18px] text-ink-900 shrink-0" />
           <div>
             <h2 className="text-[15px] font-bold text-ink-900 leading-tight">
-              Scanner / Prendre en photo
+              Importer / Prendre en photo
             </h2>
             <p className="text-[11px] text-ink-500">
-              Importez une fiche papier, un livre de cuisine ou une capture d’écran
+              Depuis votre galerie, vos fichiers, l’appareil photo ou par glisser-déposer
             </p>
           </div>
         </div>
 
+        {/* Camera input (opens camera directly on mobile) */}
         <input
-          ref={fileInputRef}
+          ref={cameraInputRef}
           type="file"
           accept="image/*"
           capture="environment"
@@ -260,18 +281,38 @@ export const ImportPage: React.FC<ImportPageProps> = ({
           className="hidden"
         />
 
-        <button
-          type="button"
-          onClick={() => {
+        {/* Gallery / File input (opens photo library or file explorer) */}
+        <input
+          ref={galleryInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
             setMode('photo');
-            fileInputRef.current?.click();
           }}
-          className={`w-full rounded-[26px] border-2 border-dashed p-6 flex flex-col items-center justify-center text-center transition-all bg-white/80 hover:bg-white ${
-            mode === 'photo' ? 'border-coral-300' : 'border-mint-200'
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) processImageFile(file);
+          }}
+          className={`w-full rounded-[26px] border-2 border-dashed p-5 flex flex-col items-center justify-center text-center transition-all bg-white/85 ${
+            isDragging
+              ? 'border-coral-500 bg-coral-50/70 scale-[1.01]'
+              : mode === 'photo'
+              ? 'border-coral-300'
+              : 'border-mint-200'
           }`}
         >
           {photoPreview ? (
-            <div className="space-y-3 w-full">
+            <div className="space-y-3.5 w-full">
               <div className="relative w-32 h-32 mx-auto rounded-2xl overflow-hidden shadow-sm ring-4 ring-mint-100">
                 <img
                   src={photoPreview}
@@ -283,26 +324,88 @@ export const ImportPage: React.FC<ImportPageProps> = ({
                     <Loader2 className="w-6 h-6 text-white animate-spin" />
                   </div>
                 )}
+                {!loading && (
+                  <button
+                    type="button"
+                    onClick={handleClearPhoto}
+                    aria-label="Retirer la photo"
+                    className="w-6 h-6 rounded-full bg-ink-900/70 hover:bg-ink-900 text-white flex items-center justify-center absolute top-1.5 right-1.5 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-              <p className="text-[13px] font-bold text-coral-500 flex items-center justify-center gap-1.5">
-                <Upload className="w-3.5 h-3.5" />
-                Changer la photo
-              </p>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('photo');
+                    galleryInputRef.current?.click();
+                  }}
+                  className="h-10 px-3 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white text-[12.5px] font-bold flex items-center justify-center gap-1.5 shadow-coral transition-colors"
+                >
+                  <ImagePlus className="w-4 h-4 shrink-0" />
+                  Importer une photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('photo');
+                    cameraInputRef.current?.click();
+                  }}
+                  className="h-10 px-3 rounded-2xl bg-white hover:bg-mint-50 border border-mint-200 text-ink-900 text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Camera className="w-4 h-4 text-mint-600 shrink-0" />
+                  Reprendre
+                </button>
+              </div>
             </div>
           ) : (
-            <>
-              <div className="w-16 h-16 rounded-2xl bg-mint-50 text-ink-500 flex items-center justify-center mb-3">
-                <Scan className="w-9 h-9" strokeWidth={1.6} />
+            <div className="w-full space-y-4">
+              <div className="flex flex-col items-center">
+                <div className="w-14 h-14 rounded-2xl bg-mint-50 text-ink-500 flex items-center justify-center mb-2.5">
+                  <Scan className="w-8 h-8" strokeWidth={1.6} />
+                </div>
+                <p className="text-[14.5px] font-bold text-ink-900">
+                  {isDragging ? 'Déposez votre image ici' : 'Ajouter une photo de recette'}
+                </p>
+                <p className="text-[12px] text-ink-500 mt-0.5 max-w-[270px]">
+                  Importez une image depuis votre appareil ou prenez une photo directement
+                </p>
               </div>
-              <p className="text-[14.5px] font-bold text-ink-900">
-                Prendre en photo une recette
-              </p>
-              <p className="text-[12px] text-ink-500 mt-1">
-                Ajoutez une photo et complétez facilement les ingrédients & étapes
-              </p>
-            </>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('photo');
+                    galleryInputRef.current?.click();
+                  }}
+                  className="h-11 px-3 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white text-[13px] font-bold flex items-center justify-center gap-1.5 shadow-coral transition-all active:scale-[0.98]"
+                >
+                  <ImagePlus className="w-4 h-4 shrink-0" />
+                  Importer photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('photo');
+                    cameraInputRef.current?.click();
+                  }}
+                  className="h-11 px-3 rounded-2xl bg-white hover:bg-mint-50 border border-mint-200 text-ink-900 text-[13px] font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <Camera className="w-4 h-4 text-mint-600 shrink-0" />
+                  Appareil photo
+                </button>
+              </div>
+            </div>
           )}
-        </button>
+        </div>
+
+        {photoError && (
+          <p className="text-[11.5px] font-semibold text-red-500 px-1">{photoError}</p>
+        )}
       </section>
 
       {/* Card 3: Aperçu de l'importation */}
