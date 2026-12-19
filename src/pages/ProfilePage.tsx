@@ -12,8 +12,22 @@ import {
   Database,
   LogOut,
   Activity,
+  Lock,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  Send,
+  Inbox,
 } from 'lucide-react';
-import { ActivityItem, CircleMember, MemberRole, Recipe, UserAccount } from '../types';
+import {
+  ActivityItem,
+  CircleInvitation,
+  CircleMember,
+  MemberRole,
+  Recipe,
+  UserAccount,
+} from '../types';
 import { buildInviteLink } from '../services/circleService';
 import { getBackendMode } from '../services/supabaseClient';
 import { InstallPromptBanner } from '../components/InstallPrompt';
@@ -26,7 +40,12 @@ interface ProfilePageProps {
   members: CircleMember[];
   activities: ActivityItem[];
   recipes: Recipe[];
+  incomingInvitations: CircleInvitation[];
+  outgoingInvitations: CircleInvitation[];
   onInviteMember: (name: string, email: string, role: MemberRole) => void;
+  onAcceptInvitation: (invitationId: string) => void;
+  onDeclineInvitation: (invitationId: string) => void;
+  onCancelOutgoingInvitation: (invitationId: string) => void;
   onUpdateMemberRole: (memberId: string, role: MemberRole) => void;
   onRemoveMember: (memberId: string) => void;
   onUpdateCircleName: (name: string) => void;
@@ -34,6 +53,8 @@ interface ProfilePageProps {
   onOpenRecipe: (recipe: Recipe) => void;
   onClearSpace: () => void;
   onLogout: () => void;
+  onChangePassword: (currentPassword: string, newPassword: string) => { ok?: boolean; error?: string };
+  onResetPassword: (email: string, newPassword: string) => { ok?: boolean; error?: string };
   onNotify: (msg: string, tone?: 'coral' | 'mint') => void;
 }
 
@@ -45,7 +66,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   members,
   activities,
   recipes,
+  incomingInvitations,
+  outgoingInvitations,
   onInviteMember,
+  onAcceptInvitation,
+  onDeclineInvitation,
+  onCancelOutgoingInvitation,
   onUpdateMemberRole,
   onRemoveMember,
   onUpdateCircleName,
@@ -53,6 +79,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onOpenRecipe,
   onClearSpace,
   onLogout,
+  onChangePassword,
+  onResetPassword,
   onNotify,
 }) => {
   const [showInviteForm, setShowInviteForm] = useState(false);
@@ -63,10 +91,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [editingCircle, setEditingCircle] = useState(false);
   const [circleDraft, setCircleDraft] = useState(circleName);
 
+  // Password settings state
+  const [showPasswordPanel, setShowPasswordPanel] = useState(false);
+  const [passwordMode, setPasswordMode] = useState<'change' | 'forgot'>('change');
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [resetEmail, setResetEmail] = useState(currentUser.email);
+  const [showPwdChars, setShowPwdChars] = useState(false);
+  const [pwdError, setPwdError] = useState<string | null>(null);
+
   const backendMode = getBackendMode();
 
   const handleCopyInviteLink = async () => {
-    const link = buildInviteLink(inviteCode);
+    const link = buildInviteLink(inviteCode, circleName, currentUser.name);
     try {
       await navigator.clipboard.writeText(link);
       setCopiedLink(true);
@@ -237,6 +275,138 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </form>
       )}
 
+      {/* Espace Invitations (reçues & envoyées) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-[15.5px] font-extrabold text-ink-900 flex items-center gap-1.5">
+            <Mail className="w-4 h-4 text-coral-500" />
+            Espace Invitations
+          </h2>
+          {incomingInvitations.filter((i) => i.status === 'pending').length > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-coral-500 text-white text-[10.5px] font-bold">
+              {incomingInvitations.filter((i) => i.status === 'pending').length} nouvelle
+              {incomingInvitations.filter((i) => i.status === 'pending').length > 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="bg-white rounded-[26px] p-3.5 shadow-card border border-mint-100/80 space-y-3.5">
+          {/* Invitations reçues */}
+          <div className="space-y-2">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-mint-600 flex items-center gap-1.5 px-0.5">
+              <Inbox className="w-3.5 h-3.5" />
+              Invitations reçues
+            </p>
+
+            {incomingInvitations.filter((i) => i.status === 'pending').length === 0 ? (
+              <p className="text-[12px] text-ink-400 bg-mint-50/50 rounded-2xl px-3 py-2.5">
+                Aucune invitation en attente pour <span className="font-semibold text-ink-600">{currentUser.email}</span>.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {incomingInvitations
+                  .filter((i) => i.status === 'pending')
+                  .map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="rounded-2xl p-3 bg-gradient-to-br from-[#FFF6F3] to-white border border-coral-200/80 space-y-2.5 animate-pop"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-extrabold text-ink-900 truncate">
+                            {inv.circleName}
+                          </p>
+                          <p className="text-[11.5px] text-ink-500">
+                            Invité par <span className="font-bold text-ink-700">{inv.senderName}</span> · Rôle{' '}
+                            <span className="font-semibold text-coral-600">{inv.role}</span>
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-coral-100 text-coral-600 text-[10px] font-bold shrink-0">
+                          {inv.inviteCode}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onDeclineInvitation(inv.id)}
+                          className="h-9 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-ink-600 text-[12px] font-bold transition-colors"
+                        >
+                          Refuser
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAcceptInvitation(inv.id)}
+                          className="h-9 rounded-xl bg-coral-500 hover:bg-coral-600 text-white text-[12px] font-bold shadow-sm transition-colors"
+                        >
+                          Accepter
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          {/* Invitations envoyées */}
+          <div className="space-y-2 pt-2 border-t border-gray-100">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-ink-400 flex items-center gap-1.5 px-0.5">
+              <Send className="w-3.5 h-3.5" />
+              Invitations envoyées
+            </p>
+
+            {outgoingInvitations.length === 0 ? (
+              <p className="text-[12px] text-ink-400 bg-gray-50 rounded-2xl px-3 py-2.5">
+                Utilisez le bouton <span className="font-semibold text-ink-600">Inviter</span> en haut à droite pour envoyer une invitation par email.
+              </p>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {outgoingInvitations.map((inv) => {
+                  const statusLabel =
+                    inv.status === 'accepted'
+                      ? 'Acceptée'
+                      : inv.status === 'declined'
+                      ? 'Refusée'
+                      : 'En attente';
+                  const statusClass =
+                    inv.status === 'accepted'
+                      ? 'bg-pastel-mint text-pastel-mint-text'
+                      : inv.status === 'declined'
+                      ? 'bg-red-50 text-red-500'
+                      : 'bg-amber-50 text-amber-700';
+                  return (
+                    <div key={inv.id} className="py-2 flex items-center gap-2.5">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] font-bold text-ink-900 truncate">
+                          {inv.recipientName}{' '}
+                          <span className="font-normal text-ink-400 text-[11.5px]">
+                            ({inv.role})
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-ink-400 truncate">{inv.recipientEmail}</p>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold shrink-0 ${statusClass}`}>
+                        {statusLabel}
+                      </span>
+                      {inv.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => onCancelOutgoingInvitation(inv.id)}
+                          aria-label={`Annuler l’invitation de ${inv.recipientName}`}
+                          className="p-1 text-ink-300 hover:text-red-500 shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* Members list */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
@@ -388,6 +558,163 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               );
             })}
           </div>
+        )}
+      </section>
+
+      {/* Security & Password Settings */}
+      <section className="bg-white rounded-3xl p-4 shadow-card border border-mint-100/80 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-2xl bg-coral-50 text-coral-500 flex items-center justify-center shrink-0">
+              <KeyRound className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="text-[14.5px] font-extrabold text-ink-900 leading-tight">
+                Paramètres & Mot de passe
+              </h2>
+              <p className="text-[11px] text-ink-500">
+                Modifiez ou réinitialisez votre mot de passe
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowPasswordPanel((v) => !v);
+              setPwdError(null);
+            }}
+            className="px-3 py-1.5 rounded-full bg-mint-50 hover:bg-mint-100 text-mint-600 text-[11.5px] font-bold transition-colors"
+          >
+            {showPasswordPanel ? 'Fermer' : 'Gérer'}
+          </button>
+        </div>
+
+        {showPasswordPanel && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setPwdError(null);
+              if (newPwd.length < 6) {
+                setPwdError('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+                return;
+              }
+              if (newPwd !== confirmPwd) {
+                setPwdError('Les deux mots de passe ne correspondent pas.');
+                return;
+              }
+
+              const res =
+                passwordMode === 'change'
+                  ? onChangePassword(currentPwd, newPwd)
+                  : onResetPassword(resetEmail, newPwd);
+
+              if (res.error) {
+                setPwdError(res.error);
+              } else {
+                setCurrentPwd('');
+                setNewPwd('');
+                setConfirmPwd('');
+                setShowPasswordPanel(false);
+                setPasswordMode('change');
+              }
+            }}
+            className="pt-3 border-t border-gray-100 space-y-2.5 animate-screen"
+          >
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-mint-50">
+              <button
+                type="button"
+                onClick={() => {
+                  setPasswordMode('change');
+                  setPwdError(null);
+                }}
+                className={`py-1.5 rounded-lg text-[11.5px] font-bold transition-colors ${
+                  passwordMode === 'change'
+                    ? 'bg-white text-ink-900 shadow-sm'
+                    : 'text-ink-500'
+                }`}
+              >
+                Changer le mot de passe
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPasswordMode('forgot');
+                  setResetEmail(currentUser.email);
+                  setPwdError(null);
+                }}
+                className={`py-1.5 rounded-lg text-[11.5px] font-bold transition-colors ${
+                  passwordMode === 'forgot'
+                    ? 'bg-white text-coral-600 shadow-sm'
+                    : 'text-ink-500'
+                }`}
+              >
+                Mot de passe oublié ?
+              </button>
+            </div>
+
+            {passwordMode === 'change' ? (
+              <div className="relative">
+                <Lock className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPwdChars ? 'text' : 'password'}
+                  required
+                  value={currentPwd}
+                  onChange={(e) => setCurrentPwd(e.target.value)}
+                  placeholder="Mot de passe actuel"
+                  className="w-full h-10 pl-9 pr-10 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPwdChars((v) => !v)}
+                  aria-label="Afficher ou masquer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400"
+                >
+                  {showPwdChars ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            ) : (
+              <input
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="Email du compte"
+                className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+              />
+            )}
+
+            <input
+              type={showPwdChars ? 'text' : 'password'}
+              required
+              minLength={6}
+              value={newPwd}
+              onChange={(e) => setNewPwd(e.target.value)}
+              placeholder="Nouveau mot de passe (min. 6 caractères)"
+              className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+            />
+            <input
+              type={showPwdChars ? 'text' : 'password'}
+              required
+              minLength={6}
+              value={confirmPwd}
+              onChange={(e) => setConfirmPwd(e.target.value)}
+              placeholder="Confirmer le nouveau mot de passe"
+              className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+            />
+
+            {pwdError && (
+              <p className="text-[11.5px] font-semibold text-red-500 px-1">{pwdError}</p>
+            )}
+
+            <button
+              type="submit"
+              className="w-full h-10 rounded-xl bg-coral-500 hover:bg-coral-600 text-white text-[13px] font-bold shadow-coral transition-colors"
+            >
+              {passwordMode === 'change'
+                ? 'Mettre à jour le mot de passe'
+                : 'Réinitialiser mon mot de passe'}
+            </button>
+          </form>
         )}
       </section>
 

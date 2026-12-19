@@ -13,8 +13,9 @@ import {
   ScanLine,
   BookOpen,
   CalendarClock,
+  Mail,
 } from 'lucide-react';
-import { Category, PlannedMeal, Recipe, TabRoute } from '../types';
+import { Category, CircleInvitation, PlannedMeal, Recipe, TabRoute } from '../types';
 import { CATEGORY_STYLES, DAY_META } from '../data/seed';
 import { filterRecipes } from '../services/recipeService';
 import { InstallPromptBanner } from '../components/InstallPrompt';
@@ -26,6 +27,7 @@ interface HomePageProps {
   plans: PlannedMeal[];
   circleName: string;
   activeUser: string;
+  pendingInvitations?: CircleInvitation[];
   onOpenRecipe: (recipe: Recipe) => void;
   onToggleFavorite: (recipeId: string) => void;
   onNavigate: (tab: TabRoute) => void;
@@ -38,6 +40,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   plans,
   circleName,
   activeUser,
+  pendingInvitations = [],
   onOpenRecipe,
   onToggleFavorite,
   onNavigate,
@@ -112,6 +115,30 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Discreet PWA Install Banner */}
       <InstallPromptBanner />
+
+      {/* Pending Circle Invitation Banner */}
+      {pendingInvitations.length > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigate('profile')}
+          className="w-full bg-gradient-to-r from-[#FFF4F0] to-white rounded-2xl px-4 py-3 border border-coral-200 shadow-card flex items-center gap-3 text-left hover:border-coral-300 transition-all"
+        >
+          <span className="w-9 h-9 rounded-xl bg-coral-500 text-white flex items-center justify-center shrink-0">
+            <Mail className="w-4 h-4" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-[13px] font-extrabold text-ink-900 truncate">
+              {pendingInvitations.length === 1
+                ? `${pendingInvitations[0].senderName} vous invite dans « ${pendingInvitations[0].circleName} »`
+                : `${pendingInvitations.length} invitations en attente`}
+            </p>
+            <p className="text-[11px] font-semibold text-coral-600">
+              Touchez pour ouvrir l’espace Invitations
+            </p>
+          </div>
+          <ChevronRight className="w-4 h-4 text-coral-500 shrink-0" />
+        </button>
+      )}
 
       {/* Search Bar */}
       <div className="relative">

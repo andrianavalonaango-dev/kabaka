@@ -148,3 +148,52 @@ export function updateSessionUser(patch: Partial<Pick<UserAccount, 'name' | 'cir
 export function logoutAccount(): void {
   saveSession(null);
 }
+
+export function changeAccountPassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): { ok?: boolean; error?: string } {
+  const current = getCurrentUser();
+  if (!current) {
+    return { error: 'Aucune session active.' };
+  }
+  if (input.newPassword.length < 6) {
+    return { error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.' };
+  }
+
+  const users = readUsers();
+  const idx = users.findIndex((u) => u.id === current.id || u.email === current.email);
+  if (idx === -1) {
+    return { error: 'Compte introuvable.' };
+  }
+  if (users[idx].password !== input.currentPassword) {
+    return { error: 'Le mot de passe actuel est incorrect.' };
+  }
+
+  users[idx] = { ...users[idx], password: input.newPassword };
+  writeUsers(users);
+  return { ok: true };
+}
+
+export function resetForgottenPassword(input: {
+  email: string;
+  newPassword: string;
+}): { ok?: boolean; error?: string } {
+  const email = input.email.trim().toLowerCase();
+  if (!email.includes('@') || !email.includes('.')) {
+    return { error: 'Veuillez saisir une adresse email valide.' };
+  }
+  if (input.newPassword.length < 6) {
+    return { error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.' };
+  }
+
+  const users = readUsers();
+  const idx = users.findIndex((u) => u.email === email);
+  if (idx === -1) {
+    return { error: 'Aucun compte associé à cette adresse email.' };
+  }
+
+  users[idx] = { ...users[idx], password: input.newPassword };
+  writeUsers(users);
+  return { ok: true };
+}

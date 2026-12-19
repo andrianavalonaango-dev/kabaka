@@ -4,6 +4,7 @@ import { TabRoute } from '../types';
 
 interface BottomNavProps {
   activeTab: TabRoute;
+  pendingInvitesCount?: number;
   onSelect: (tab: TabRoute) => void;
 }
 
@@ -50,7 +51,11 @@ function CookingPotGlyph({ className = 'w-7 h-7' }: { className?: string }) {
   );
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({
+  activeTab,
+  pendingInvitesCount = 0,
+  onSelect,
+}) => {
   const navItems: { id: TabRoute; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'Accueil', icon: <Home className="w-[22px] h-[22px]" strokeWidth={activeTab === 'home' ? 2.3 : 1.8} /> },
     { id: 'planning', label: 'Planning', icon: <LayoutGrid className="w-[22px] h-[22px]" strokeWidth={activeTab === 'planning' ? 2.3 : 1.8} /> },
@@ -83,6 +88,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => 
                 aria-current={active ? 'page' : undefined}
               >
                 {item.icon}
+                {item.id === 'profile' && pendingInvitesCount > 0 && (
+                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-coral-500 text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                    {pendingInvitesCount}
+                  </span>
+                )}
                 <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-70'}`}>
                   {item.label}
                 </span>
@@ -129,6 +139,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelect }) => 
                 aria-current={active ? 'page' : undefined}
               >
                 {item.icon}
+                {item.id === 'profile' && pendingInvitesCount > 0 && (
+                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-coral-500 text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                    {pendingInvitesCount}
+                  </span>
+                )}
                 <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-70'}`}>
                   {item.label}
                 </span>

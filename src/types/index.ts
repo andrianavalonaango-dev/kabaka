@@ -70,6 +70,20 @@ export interface CircleMember {
   joinedAt: string;
 }
 
+export interface CircleInvitation {
+  id: string;
+  inviteCode: string;
+  circleName: string;
+  senderId: string;
+  senderName: string;
+  senderEmail: string;
+  recipientName: string;
+  recipientEmail: string;
+  role: Exclude<MemberRole, 'Propriétaire'>;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
+}
+
 export interface ActivityItem {
   id: string;
   memberName: string;

@@ -21,6 +21,7 @@ interface AuthPageProps {
     circleName?: string;
   }) => { error?: string };
   onLogin: (input: { email: string; password: string }) => { error?: string };
+  onResetPassword: (email: string, newPassword: string) => { ok?: boolean; error?: string };
 }
 
 function KabakaPotLogo() {
@@ -63,25 +64,40 @@ function KabakaPotLogo() {
   );
 }
 
-export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
-  const [mode, setMode] = useState<'register' | 'login'>('register');
+export const AuthPage: React.FC<AuthPageProps> = ({
+  onRegister,
+  onLogin,
+  onResetPassword,
+}) => {
+  const [mode, setMode] = useState<'register' | 'login' | 'reset'>('register');
   const [name, setName] = useState('');
   const [circleName, setCircleName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
 
     if (mode === 'register') {
       const res = onRegister({ name, email, password, circleName });
       if (res.error) setError(res.error);
-    } else {
+    } else if (mode === 'login') {
       const res = onLogin({ email, password });
       if (res.error) setError(res.error);
+    } else {
+      const res = onResetPassword(email, password);
+      if (res.error) {
+        setError(res.error);
+      } else {
+        setPassword('');
+        setMode('login');
+        setSuccessMsg('Mot de passe réinitialisé ! Vous pouvez maintenant vous connecter.');
+      }
     }
   };
 
@@ -109,6 +125,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
               onClick={() => {
                 setMode('register');
                 setError(null);
+                setSuccessMsg(null);
               }}
               className={`py-2.5 rounded-xl text-[13px] font-bold transition-all ${
                 mode === 'register'
@@ -123,9 +140,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
               onClick={() => {
                 setMode('login');
                 setError(null);
+                setSuccessMsg(null);
               }}
               className={`py-2.5 rounded-xl text-[13px] font-bold transition-all ${
-                mode === 'login'
+                mode === 'login' || mode === 'reset'
                   ? 'bg-coral-500 text-white shadow-sm'
                   : 'text-ink-500 hover:text-ink-900'
               }`}
@@ -141,12 +159,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
           >
             <div>
               <h2 className="text-[17px] font-extrabold text-ink-900">
-                {mode === 'register' ? 'Bienvenue dans votre cuisine' : 'Bon retour parmi nous'}
+                {mode === 'register'
+                  ? 'Bienvenue dans votre cuisine'
+                  : mode === 'login'
+                  ? 'Bon retour parmi nous'
+                  : 'Mot de passe oublié'}
               </h2>
               <p className="text-[12px] text-ink-500 mt-0.5">
                 {mode === 'register'
                   ? 'Créez votre profil pour démarrer un carnet vierge à votre image.'
-                  : 'Connectez-vous pour retrouver vos recettes et votre planning.'}
+                  : mode === 'login'
+                  ? 'Connectez-vous pour retrouver vos recettes et votre planning.'
+                  : 'Saisissez votre adresse email et choisissez un nouveau mot de passe.'}
               </p>
             </div>
 
@@ -208,9 +232,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="auth-password" className="text-[11.5px] font-semibold text-ink-600 px-1">
-                Mot de passe
-              </label>
+              <div className="flex items-center justify-between px-1">
+                <label htmlFor="auth-password" className="text-[11.5px] font-semibold text-ink-600">
+                  {mode === 'reset' ? 'Nouveau mot de passe' : 'Mot de passe'}
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('reset');
+                      setError(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="text-[11.5px] font-bold text-coral-500 hover:underline"
+                  >
+                    Mot de passe oublié ?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-ink-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -234,6 +273,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
               </div>
             </div>
 
+            {successMsg && (
+              <div className="rounded-2xl bg-pastel-mint border border-mint-200 px-3.5 py-2.5 text-[12px] font-semibold text-pastel-mint-text">
+                {successMsg}
+              </div>
+            )}
+
             {error && (
               <div className="rounded-2xl bg-red-50 border border-red-200/70 px-3.5 py-2.5 text-[12px] font-semibold text-red-600">
                 {error}
@@ -244,9 +289,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onRegister, onLogin }) => {
               type="submit"
               className="w-full h-12 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white font-extrabold text-[14.5px] shadow-coral flex items-center justify-center gap-2 transition-all active:scale-[0.99] mt-1"
             >
-              <span>{mode === 'register' ? 'Créer mon espace Kabaka' : 'Accéder à mon espace'}</span>
+              <span>
+                {mode === 'register'
+                  ? 'Créer mon espace Kabaka'
+                  : mode === 'login'
+                  ? 'Accéder à mon espace'
+                  : 'Réinitialiser le mot de passe'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            {mode === 'reset' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
+                className="w-full text-center text-[12px] font-bold text-ink-500 hover:text-ink-900 pt-1"
+              >
+                Retour à la connexion
+              </button>
+            )}
           </form>
 
           {/* Compact overview of what's inside */}

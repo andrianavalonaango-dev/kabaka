@@ -12,17 +12,21 @@ import {
   ExternalLink,
   Minus,
   Plus,
+  Pencil,
 } from 'lucide-react';
 import { DayKey, MealSlot, Recipe } from '../types';
 import { CATEGORY_STYLES, DAY_META } from '../data/seed';
 import { CategoryIcon } from './CategoryIcon';
 import { RecipeCover } from './RecipeCover';
+import { RecipeEditView } from './RecipeEditView';
 
 interface RecipeDetailModalProps {
   recipe: Recipe | null;
+  canEdit?: boolean;
   onClose: () => void;
   onToggleFavorite: (recipeId: string) => void;
   onAssignMeal: (day: DayKey, slot: MealSlot, recipeId: string) => void;
+  onUpdate: (updated: Recipe) => Promise<{ ok: boolean; error?: string }>;
   onDelete: (recipeId: string) => void;
   onNotify: (msg: string, tone?: 'coral' | 'mint') => void;
 }
@@ -37,15 +41,18 @@ function scaleQuantity(raw: string, factor: number): string {
 
 export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   recipe,
+  canEdit = true,
   onClose,
   onToggleFavorite,
   onAssignMeal,
+  onUpdate,
   onDelete,
   onNotify,
 }) => {
   const [servings, setServings] = useState<number>(recipe?.servings ?? 4);
   const [checkedIngs, setCheckedIngs] = useState<Record<string, boolean>>({});
   const [showPlanner, setShowPlanner] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [selectedDay, setSelectedDay] = useState<DayKey>('mer');
   const [selectedSlot, setSelectedSlot] = useState<MealSlot>('soir');
 
@@ -54,6 +61,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
       setServings(recipe.servings);
       setCheckedIngs({});
       setShowPlanner(false);
+    } else {
+      setIsEditing(false);
     }
   }, [recipe]);
 
@@ -84,6 +93,20 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
       <div className="w-full max-w-[460px] max-h-[92dvh] bg-[#FAFDFC] rounded-t-[32px] sm:rounded-[32px] overflow-hidden shadow-2xl flex flex-col animate-pop">
+        {isEditing ? (
+          <RecipeEditView
+            recipe={recipe}
+            onCancel={() => setIsEditing(false)}
+            onSave={async (updated) => {
+              const res = await onUpdate(updated);
+              if (res.ok) {
+                setIsEditing(false);
+              }
+              return res;
+            }}
+          />
+        ) : (
+          <>
         {/* Hero photo */}
         <div className="relative h-60 sm:h-64 shrink-0 bg-mint-100">
           <RecipeCover
@@ -108,9 +131,32 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => {
+                  if (canEdit) {
+                    setIsEditing(true);
+                  } else {
+                    onNotify('Seul le créateur ou un Éditeur peut modifier cette recette.', 'mint');
+                  }
+                }}
+                aria-label="Modifier la recette"
+                title={
+                  canEdit
+                    ? 'Modifier la recette'
+                    : 'Modification réservée au créateur ou aux Éditeurs'
+                }
+                className={`w-10 h-10 rounded-full bg-white/90 backdrop-blur-md border border-white/70 flex items-center justify-center shadow-sm transition-transform ${
+                  canEdit
+                    ? 'text-ink-900 active:scale-95 hover:text-coral-500'
+                    : 'text-ink-400 opacity-60 cursor-not-allowed'
+                }`}
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={handleShare}
                 aria-label="Partager"
-                className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-md text-ink-900 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
+                className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-md border border-white/70 text-ink-900 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
               >
                 <Share2 className="w-4 h-4" />
               </button>
@@ -118,7 +164,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 type="button"
                 onClick={() => onToggleFavorite(recipe.id)}
                 aria-label="Favori"
-                className={`w-10 h-10 rounded-full bg-white/90 backdrop-blur-md flex items-center justify-center shadow-sm active:scale-95 transition-transform ${
+                className={`w-10 h-10 rounded-full bg-white/90 backdrop-blur-md border border-white/70 flex items-center justify-center shadow-sm active:scale-95 transition-transform ${
                   recipe.isFavorite ? 'text-coral-500' : 'text-ink-600'
                 }`}
               >
@@ -148,7 +194,23 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
-          <p className="text-[13.5px] text-ink-600 leading-relaxed">{recipe.description}</p>
+          <div className="space-y-1.5">
+            <p className="text-[13.5px] text-ink-600 leading-relaxed">{recipe.description}</p>
+            {canEdit ? (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="inline-flex items-center gap-1.5 text-[12px] font-bold text-coral-500 hover:text-coral-600 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Modifier la recette
+              </button>
+            ) : (
+              <p className="text-[11px] font-medium text-ink-400">
+                Mode lecture seule · Seul le créateur ou un Éditeur peut modifier ce plat.
+              </p>
+            )}
+          </div>
 
           {/* Meta stats strip */}
           <div className="grid grid-cols-3 gap-2.5">
@@ -159,7 +221,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             </div>
             <div className="bg-white rounded-2xl p-3 border border-mint-100 shadow-card flex flex-col items-center text-center">
               <ChefHat className="w-4 h-4 text-mint-600 mb-1" />
-              <span className="text-[13px] font-bold text-ink-900">{recipe.difficulty}</span>
+              <span className="text-[13px] font-bold text-ink-900">
+                {recipe.difficulty === 'Élaboré' ? 'Difficile' : recipe.difficulty}
+              </span>
               <span className="text-[10.5px] text-ink-500">Par {recipe.authorName}</span>
             </div>
             <div className="bg-white rounded-2xl p-3 border border-mint-100 shadow-card flex flex-col items-center text-center">
@@ -239,7 +303,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="text-[15px] font-bold text-ink-900">Ingrédients</h3>
               <span className="text-[11.5px] font-semibold text-mint-600 bg-mint-100 px-2.5 py-0.5 rounded-full">
-                {recipe.ingredients.length} éléments
+                {recipe.ingredients.length} {recipe.ingredients.length <= 1 ? 'élément' : 'éléments'}
               </span>
             </div>
             {recipe.ingredients.length === 0 ? (
@@ -351,6 +415,8 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
             {showPlanner ? 'Masquer le planning' : 'Planifier cette recette'}
           </button>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

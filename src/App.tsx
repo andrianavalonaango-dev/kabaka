@@ -25,10 +25,24 @@ export default function App() {
   const [pickerTarget, setPickerTarget] = useState<{ day: DayKey; slot: MealSlot } | null>(null);
   const [shoppingOpen, setShoppingOpen] = useState(false);
 
+  const pendingInvitations = useMemo(
+    () => store.incomingInvitations.filter((inv) => inv.status === 'pending'),
+    [store.incomingInvitations]
+  );
+
   const selectedRecipe = useMemo(
     () => state.recipes.find((r) => r.id === selectedRecipeId) ?? null,
     [state.recipes, selectedRecipeId]
   );
+
+  const canEditSelectedRecipe = useMemo(() => {
+    if (!selectedRecipe || !currentUser) return false;
+    const activeName = state.activeUser || currentUser.name;
+    if (selectedRecipe.authorName === activeName) return true;
+    const member = state.members.find((m) => m.name === activeName);
+    if (!member) return true;
+    return member.role === 'Propriétaire' || member.role === 'Éditeur';
+  }, [selectedRecipe, currentUser, state.activeUser, state.members]);
 
   const shoppingItems = useMemo(
     () => generateShoppingList(state.plans, state.recipes, state.shoppingChecks),
@@ -65,6 +79,7 @@ export default function App() {
             if (!res.error) setActiveTab('home');
             return res;
           }}
+          onResetPassword={store.resetPassword}
         />
         <Toast toast={store.toast} />
       </>
@@ -80,6 +95,7 @@ export default function App() {
             plans={state.plans}
             circleName={state.circleName}
             activeUser={state.activeUser || currentUser.name}
+            pendingInvitations={pendingInvitations}
             onOpenRecipe={(r) => setSelectedRecipeId(r.id)}
             onToggleFavorite={store.toggleFavorite}
             onNavigate={navigate}
@@ -139,13 +155,20 @@ export default function App() {
             members={state.members}
             activities={state.activities}
             recipes={state.recipes}
+            incomingInvitations={store.incomingInvitations}
+            outgoingInvitations={store.outgoingInvitations}
             onInviteMember={store.inviteMember}
+            onAcceptInvitation={store.acceptInvitation}
+            onDeclineInvitation={store.declineInvitation}
+            onCancelOutgoingInvitation={store.cancelOutgoingInvitation}
             onUpdateMemberRole={store.updateMemberRole}
             onRemoveMember={store.removeMember}
             onUpdateCircleName={store.updateCircleName}
             onSetActiveUser={store.setActiveUser}
             onOpenRecipe={(r) => setSelectedRecipeId(r.id)}
             onClearSpace={store.clearSpaceData}
+            onChangePassword={store.changePassword}
+            onResetPassword={store.resetPassword}
             onLogout={() => {
               store.logout();
               setSelectedRecipeId(null);
@@ -157,14 +180,20 @@ export default function App() {
           />
         )}
 
-        <BottomNav activeTab={activeTab} onSelect={navigate} />
+        <BottomNav
+          activeTab={activeTab}
+          pendingInvitesCount={pendingInvitations.length}
+          onSelect={navigate}
+        />
       </main>
 
       <RecipeDetailModal
         recipe={selectedRecipe}
+        canEdit={canEditSelectedRecipe}
         onClose={() => setSelectedRecipeId(null)}
         onToggleFavorite={store.toggleFavorite}
         onAssignMeal={store.assignMeal}
+        onUpdate={store.updateRecipe}
         onDelete={store.deleteRecipe}
         onNotify={store.showToast}
       />

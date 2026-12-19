@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
+  CircleInvitation,
   CircleMember,
   DayKey,
   KabakaState,
@@ -14,10 +15,22 @@ import { loadState, saveState, resetState } from '../services/storageService';
 import { createId } from '../services/recipeService';
 import { buildActivity, buildMember } from '../services/circleService';
 import {
+  acceptInvitationRecord,
+  cancelOutgoingInvitationRecord,
+  captureInviteFromUrl,
+  consumeUrlInviteForUser,
+  createInvitationRecord,
+  declineInvitationRecord,
+  getIncomingInvitations,
+  getOutgoingInvitations,
+} from '../services/invitationService';
+import {
+  changeAccountPassword,
   getCurrentUser,
   loginAccount,
   logoutAccount,
   registerAccount,
+  resetForgottenPassword,
   updateSessionUser,
 } from '../services/authService';
 
@@ -30,11 +43,54 @@ export function useKabakaStore() {
     return loaded.members.length > 0 ? loaded : createInitialStateForUser(user);
   });
   const [toast, setToast] = useState<{ id: number; message: string; tone?: 'coral' | 'mint' } | null>(null);
+  const [incomingInvitations, setIncomingInvitations] = useState<CircleInvitation[]>(() => {
+    captureInviteFromUrl();
+    const user = getCurrentUser();
+    if (!user) return [];
+    consumeUrlInviteForUser(user);
+    return getIncomingInvitations(user.email);
+  });
+  const [outgoingInvitations, setOutgoingInvitations] = useState<CircleInvitation[]>(() => {
+    const user = getCurrentUser();
+    return user ? getOutgoingInvitations(user.id) : [];
+  });
+
+  const refreshInvitations = useCallback((user: UserAccount | null) => {
+    if (!user) {
+      setIncomingInvitations([]);
+      setOutgoingInvitations([]);
+      return;
+    }
+    consumeUrlInviteForUser(user);
+    setIncomingInvitations(getIncomingInvitations(user.email));
+    setOutgoingInvitations(getOutgoingInvitations(user.id));
+  }, []);
 
   useEffect(() => {
     if (!currentUser) return;
     saveState(state, currentUser.id);
   }, [state, currentUser]);
+
+  // Listen for cross-tab or focus updates so invitations appear immediately
+  useEffect(() => {
+    if (!currentUser) return;
+    const sync = () => {
+      refreshInvitations(currentUser);
+      const latest = loadState(currentUser.id);
+      if (latest.members.length > 0) {
+        setState((prev) => ({
+          ...prev,
+          members: latest.members,
+        }));
+      }
+    };
+    window.addEventListener('focus', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [currentUser, refreshInvitations]);
 
   const showToast = useCallback((message: string, tone: 'coral' | 'mint' = 'mint') => {
     setToast({ id: Date.now(), message, tone });
@@ -57,10 +113,11 @@ export function useKabakaStore() {
       setCurrentUser(user);
       setState(freshState);
       saveState(freshState, user.id);
+      refreshInvitations(user);
       showToast(`Bienvenue sur Kabaka, ${user.name} !`, 'coral');
       return { user };
     },
-    [showToast]
+    [refreshInvitations, showToast]
   );
 
   const login = useCallback(
@@ -74,16 +131,19 @@ export function useKabakaStore() {
       const nextState = loaded.members.length > 0 ? loaded : createInitialStateForUser(user);
       setCurrentUser(user);
       setState(nextState);
+      refreshInvitations(user);
       showToast(`Ravi de vous revoir, ${user.name} !`, 'mint');
       return { user };
     },
-    [showToast]
+    [refreshInvitations, showToast]
   );
 
   const logout = useCallback(() => {
     logoutAccount();
     setCurrentUser(null);
     setState(INITIAL_STATE);
+    setIncomingInvitations([]);
+    setOutgoingInvitations([]);
     showToast('Vous êtes déconnecté', 'mint');
   }, [showToast]);
 
@@ -142,14 +202,31 @@ export function useKabakaStore() {
   );
 
   const updateRecipe = useCallback(
-    (updated: Recipe) => {
-      setState((prev) => ({
-        ...prev,
-        recipes: prev.recipes.map((r) => (r.id === updated.id ? updated : r)),
-      }));
-      showToast(`« ${updated.title} » mis à jour`, 'mint');
+    async (updated: Recipe): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        if (!updated.title.trim()) {
+          return { ok: false, error: 'Le titre de la recette est obligatoire.' };
+        }
+        setState((prev) => {
+          const nextState: KabakaState = {
+            ...prev,
+            recipes: prev.recipes.map((r) => (r.id === updated.id ? updated : r)),
+          };
+          if (currentUser) {
+            saveState(nextState, currentUser.id);
+          }
+          return nextState;
+        });
+        showToast('Recette mise à jour', 'mint');
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: 'Impossible d’enregistrer les modifications pour le moment. Réessayez.',
+        };
+      }
     },
-    [showToast]
+    [currentUser, showToast]
   );
 
   const deleteRecipe = useCallback(
@@ -266,12 +343,27 @@ export function useKabakaStore() {
 
   const inviteMember = useCallback(
     (name: string, email: string, role: MemberRole) => {
+      const safeRole: Exclude<MemberRole, 'Propriétaire'> =
+        role === 'Propriétaire' ? 'Éditeur' : role;
+
+      if (currentUser) {
+        createInvitationRecord({
+          inviteCode: state.inviteCode,
+          circleName: state.circleName,
+          sender: currentUser,
+          recipientName: name,
+          recipientEmail: email,
+          role: safeRole,
+        });
+        setOutgoingInvitations(getOutgoingInvitations(currentUser.id));
+      }
+
       setState((prev) => {
-        const newMember: CircleMember = buildMember(name, email, role, prev.members.length);
+        const newMember: CircleMember = buildMember(name, email, safeRole, prev.members.length);
         const activity = buildActivity(
           prev.activeUser || currentUser?.name || 'Vous',
           'joined',
-          `a invité ${newMember.name} (${role})`
+          `a invité ${newMember.name} (${safeRole})`
         );
         return {
           ...prev,
@@ -281,7 +373,70 @@ export function useKabakaStore() {
       });
       showToast(`Invitation envoyée à ${name} !`, 'coral');
     },
-    [currentUser?.name, showToast]
+    [currentUser, state.inviteCode, state.circleName, showToast]
+  );
+
+  const acceptInvitation = useCallback(
+    (invitationId: string) => {
+      if (!currentUser) return;
+      const { invitation, senderMembers } = acceptInvitationRecord(invitationId, currentUser);
+      if (!invitation) return;
+
+      setState((prev) => {
+        const nextMembers = senderMembers ?? [
+          ...prev.members,
+          {
+            ...buildMember(
+              invitation.senderName,
+              invitation.senderEmail || 'cercle@kabaka.fr',
+              'Propriétaire',
+              prev.members.length
+            ),
+            status: 'Actif' as const,
+          },
+        ];
+        const activity = buildActivity(
+          currentUser.name,
+          'joined',
+          `a rejoint le cercle ${invitation.circleName}`
+        );
+        return {
+          ...prev,
+          circleName: invitation.circleName,
+          inviteCode: invitation.inviteCode,
+          members: nextMembers,
+          activities: [activity, ...prev.activities].slice(0, 30),
+        };
+      });
+
+      const updatedUser = updateSessionUser({ circleName: invitation.circleName });
+      if (updatedUser) setCurrentUser(updatedUser);
+      refreshInvitations(currentUser);
+      showToast(`Vous avez rejoint « ${invitation.circleName} » !`, 'coral');
+    },
+    [currentUser, refreshInvitations, showToast]
+  );
+
+  const declineInvitation = useCallback(
+    (invitationId: string) => {
+      declineInvitationRecord(invitationId);
+      if (currentUser) {
+        refreshInvitations(currentUser);
+      }
+      showToast('Invitation refusée', 'mint');
+    },
+    [currentUser, refreshInvitations, showToast]
+  );
+
+  const cancelOutgoingInvitation = useCallback(
+    (invitationId: string) => {
+      cancelOutgoingInvitationRecord(invitationId);
+      if (currentUser) {
+        setOutgoingInvitations(getOutgoingInvitations(currentUser.id));
+      }
+      showToast('Invitation annulée', 'mint');
+    },
+    [currentUser, showToast]
   );
 
   const updateMemberRole = useCallback(
@@ -331,14 +486,40 @@ export function useKabakaStore() {
     showToast('Espace vidé et réinitialisé', 'mint');
   }, [currentUser, showToast]);
 
+  const changePassword = useCallback(
+    (currentPassword: string, newPassword: string) => {
+      const res = changeAccountPassword({ currentPassword, newPassword });
+      if (res.ok) {
+        showToast('Mot de passe mis à jour', 'mint');
+      }
+      return res;
+    },
+    [showToast]
+  );
+
+  const resetPassword = useCallback(
+    (email: string, newPassword: string) => {
+      const res = resetForgottenPassword({ email, newPassword });
+      if (res.ok) {
+        showToast('Mot de passe réinitialisé', 'mint');
+      }
+      return res;
+    },
+    [showToast]
+  );
+
   return {
     currentUser,
     state,
     toast,
+    incomingInvitations,
+    outgoingInvitations,
     showToast,
     register,
     login,
     logout,
+    changePassword,
+    resetPassword,
     addRecipe,
     updateRecipe,
     deleteRecipe,
@@ -349,6 +530,9 @@ export function useKabakaStore() {
     toggleShoppingCheck,
     clearShoppingChecks,
     inviteMember,
+    acceptInvitation,
+    declineInvitation,
+    cancelOutgoingInvitation,
     updateMemberRole,
     removeMember,
     updateCircleName,
