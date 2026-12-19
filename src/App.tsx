@@ -64,22 +64,38 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Espace de création de compte / connexion affiché tant que l'utilisateur n'est pas connecté
-  if (!currentUser) {
+  // Chargement initial de la session Supabase Auth
+  if (store.authLoading) {
+    return (
+      <div className="min-h-[100dvh] w-full flex items-center justify-center bg-gradient-to-b from-[#F5FBF9] to-[#EEF7F4]">
+        <div className="flex flex-col items-center gap-3 animate-pop">
+          <div className="w-12 h-12 rounded-2xl bg-coral-500/15 flex items-center justify-center">
+            <div className="w-6 h-6 rounded-full border-2 border-coral-500 border-t-transparent animate-spin" />
+          </div>
+          <p className="text-xs font-bold text-ink-500">Connexion à Kabaka...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Espace de création de compte / connexion / récupération mot de passe
+  if (!currentUser || store.isPasswordRecovery) {
     return (
       <>
         <AuthPage
-          onRegister={(input) => {
-            const res = store.register(input);
-            if (!res.error) setActiveTab('home');
+          isPasswordRecovery={store.isPasswordRecovery}
+          onRegister={async (input) => {
+            const res = await store.register(input);
+            if (!res.error && res.user) setActiveTab('home');
             return res;
           }}
-          onLogin={(input) => {
-            const res = store.login(input);
-            if (!res.error) setActiveTab('home');
+          onLogin={async (input) => {
+            const res = await store.login(input);
+            if (!res.error && res.user) setActiveTab('home');
             return res;
           }}
           onResetPassword={store.resetPassword}
+          onUpdateRecoveryPassword={store.changePassword}
         />
         <Toast toast={store.toast} />
       </>
@@ -169,8 +185,8 @@ export default function App() {
             onClearSpace={store.clearSpaceData}
             onChangePassword={store.changePassword}
             onResetPassword={store.resetPassword}
-            onLogout={() => {
-              store.logout();
+            onLogout={async () => {
+              await store.logout();
               setSelectedRecipeId(null);
               setShoppingOpen(false);
               setPickerTarget(null);

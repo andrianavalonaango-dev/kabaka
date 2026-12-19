@@ -11,17 +11,23 @@ import {
   BookOpen,
   Users,
   ShieldCheck,
+  Loader2,
+  AlertTriangle,
 } from 'lucide-react';
+import { AuthActionResult } from '../services/authService';
+import { isSupabaseConfigured } from '../services/supabaseClient';
 
 interface AuthPageProps {
+  isPasswordRecovery?: boolean;
   onRegister: (input: {
     name: string;
     email: string;
     password: string;
     circleName?: string;
-  }) => { error?: string };
-  onLogin: (input: { email: string; password: string }) => { error?: string };
-  onResetPassword: (email: string, newPassword: string) => { ok?: boolean; error?: string };
+  }) => Promise<AuthActionResult>;
+  onLogin: (input: { email: string; password: string }) => Promise<AuthActionResult>;
+  onResetPassword: (email: string) => Promise<{ ok?: boolean; message?: string; error?: string }>;
+  onUpdateRecoveryPassword?: (newPassword: string) => Promise<{ ok?: boolean; error?: string }>;
 }
 
 function KabakaPotLogo() {
@@ -65,39 +71,70 @@ function KabakaPotLogo() {
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({
+  isPasswordRecovery = false,
   onRegister,
   onLogin,
   onResetPassword,
+  onUpdateRecoveryPassword,
 }) => {
-  const [mode, setMode] = useState<'register' | 'login' | 'reset'>('register');
+  const [mode, setMode] = useState<'register' | 'login' | 'reset'>(
+    isPasswordRecovery ? 'reset' : 'register'
+  );
   const [name, setName] = useState('');
   const [circleName, setCircleName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    setSubmitting(true);
 
-    if (mode === 'register') {
-      const res = onRegister({ name, email, password, circleName });
-      if (res.error) setError(res.error);
-    } else if (mode === 'login') {
-      const res = onLogin({ email, password });
-      if (res.error) setError(res.error);
-    } else {
-      const res = onResetPassword(email, password);
-      if (res.error) {
-        setError(res.error);
-      } else {
-        setPassword('');
-        setMode('login');
-        setSuccessMsg('Mot de passe réinitialisé ! Vous pouvez maintenant vous connecter.');
+    try {
+      if (isPasswordRecovery && onUpdateRecoveryPassword) {
+        const res = await onUpdateRecoveryPassword(password);
+        if (res.error) {
+          setError(res.error);
+        } else {
+          setPassword('');
+          setSuccessMsg('Nouveau mot de passe enregistré !');
+        }
+        return;
       }
+
+      if (mode === 'register') {
+        const res = await onRegister({ name, email, password, circleName });
+        if (res.error) {
+          setError(res.error);
+        } else if (res.needsEmailConfirmation) {
+          setSuccessMsg(
+            res.message ??
+              'Compte créé ! Vérifiez votre boîte mail pour confirmer votre inscription.'
+          );
+          setPassword('');
+          setMode('login');
+        }
+      } else if (mode === 'login') {
+        const res = await onLogin({ email, password });
+        if (res.error) setError(res.error);
+      } else {
+        const res = await onResetPassword(email);
+        if (res.error) {
+          setError(res.error);
+        } else {
+          setSuccessMsg(
+            res.message ??
+              'Un email de réinitialisation vient de vous être envoyé.'
+          );
+        }
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -117,6 +154,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Warning if Supabase env vars are missing */}
+          {!isSupabaseConfigured && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-3 flex items-start gap-2.5 text-[12px] text-amber-900">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Configuration Supabase requise</p>
+                <p className="text-[11px] text-amber-800 mt-0.5">
+                  Ajoutez <code className="font-mono">VITE_SUPABASE_URL</code> et{' '}
+                  <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> dans{' '}
+                  <code className="font-mono">.env.local</code> pour activer l’authentification.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Segmented Switch */}
           <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-mint-100 shadow-card">
@@ -159,18 +211,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           >
             <div>
               <h2 className="text-[17px] font-extrabold text-ink-900">
-                {mode === 'register'
+                {isPasswordRecovery
+                  ? 'Nouveau mot de passe'
+                  : mode === 'register'
                   ? 'Bienvenue dans votre cuisine'
                   : mode === 'login'
                   ? 'Bon retour parmi nous'
                   : 'Mot de passe oublié'}
               </h2>
               <p className="text-[12px] text-ink-500 mt-0.5">
-                {mode === 'register'
-                  ? 'Créez votre profil pour démarrer un carnet vierge à votre image.'
+                {isPasswordRecovery
+                  ? 'Choisissez un nouveau mot de passe pour votre compte Kabaka.'
+                  : mode === 'register'
+                  ? 'Créez votre profil pour démarrer un carnet synchronisé.'
                   : mode === 'login'
                   ? 'Connectez-vous pour retrouver vos recettes et votre planning.'
-                  : 'Saisissez votre adresse email et choisissez un nouveau mot de passe.'}
+                  : 'Saisissez votre adresse email pour recevoir un lien de réinitialisation.'}
               </p>
             </div>
 
@@ -213,65 +269,69 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </>
             )}
 
-            <div className="space-y-1">
-              <label htmlFor="auth-email" className="text-[11.5px] font-semibold text-ink-600 px-1">
-                Adresse email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-ink-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="vous@exemple.com"
-                  className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between px-1">
-                <label htmlFor="auth-password" className="text-[11.5px] font-semibold text-ink-600">
-                  {mode === 'reset' ? 'Nouveau mot de passe' : 'Mot de passe'}
+            {!isPasswordRecovery && (
+              <div className="space-y-1">
+                <label htmlFor="auth-email" className="text-[11.5px] font-semibold text-ink-600 px-1">
+                  Adresse email
                 </label>
-                {mode === 'login' && (
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-ink-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="auth-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="vous@exemple.com"
+                    className="w-full h-12 pl-10 pr-4 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+                  />
+                </div>
+              </div>
+            )}
+
+            {(mode !== 'reset' || isPasswordRecovery) && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between px-1">
+                  <label htmlFor="auth-password" className="text-[11.5px] font-semibold text-ink-600">
+                    {isPasswordRecovery ? 'Nouveau mot de passe' : 'Mot de passe'}
+                  </label>
+                  {mode === 'login' && !isPasswordRecovery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('reset');
+                        setError(null);
+                        setSuccessMsg(null);
+                      }}
+                      className="text-[11.5px] font-bold text-coral-500 hover:underline"
+                    >
+                      Mot de passe oublié ?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-ink-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 caractères"
+                    className="w-full h-12 pl-10 pr-11 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
+                  />
                   <button
                     type="button"
-                    onClick={() => {
-                      setMode('reset');
-                      setError(null);
-                      setSuccessMsg(null);
-                    }}
-                    className="text-[11.5px] font-bold text-coral-500 hover:underline"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-600 p-1"
                   >
-                    Mot de passe oublié ?
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
-                )}
+                </div>
               </div>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-ink-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 caractères"
-                  className="w-full h-12 pl-10 pr-11 rounded-2xl border border-gray-200 bg-[#FAFDFC] text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-400 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-600 p-1"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+            )}
 
             {successMsg && (
               <div className="rounded-2xl bg-pastel-mint border border-mint-200 px-3.5 py-2.5 text-[12px] font-semibold text-pastel-mint-text">
@@ -287,19 +347,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
             <button
               type="submit"
-              className="w-full h-12 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white font-extrabold text-[14.5px] shadow-coral flex items-center justify-center gap-2 transition-all active:scale-[0.99] mt-1"
+              disabled={submitting}
+              className="w-full h-12 rounded-2xl bg-coral-500 hover:bg-coral-600 disabled:opacity-65 text-white font-extrabold text-[14.5px] shadow-coral flex items-center justify-center gap-2 transition-all active:scale-[0.99] mt-1"
             >
-              <span>
-                {mode === 'register'
-                  ? 'Créer mon espace Kabaka'
-                  : mode === 'login'
-                  ? 'Accéder à mon espace'
-                  : 'Réinitialiser le mot de passe'}
-              </span>
-              <ArrowRight className="w-4 h-4" />
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Patientez...</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {isPasswordRecovery
+                      ? 'Enregistrer le mot de passe'
+                      : mode === 'register'
+                      ? 'Créer mon espace Kabaka'
+                      : mode === 'login'
+                      ? 'Accéder à mon espace'
+                      : 'Envoyer le lien par email'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
 
-            {mode === 'reset' && (
+            {mode === 'reset' && !isPasswordRecovery && (
               <button
                 type="button"
                 onClick={() => {
@@ -341,7 +413,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         {/* Footer note */}
         <div className="pt-6 flex items-center justify-center gap-1.5 text-[11px] font-medium text-ink-400">
           <ShieldCheck className="w-3.5 h-3.5 text-mint-500" />
-          <span>Sauvegarde locale hors ligne · Prêt pour Supabase Auth</span>
+          <span>Authentification sécurisée via Supabase Auth</span>
         </div>
       </main>
     </div>

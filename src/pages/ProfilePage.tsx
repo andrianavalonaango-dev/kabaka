@@ -52,9 +52,9 @@ interface ProfilePageProps {
   onSetActiveUser: (name: string) => void;
   onOpenRecipe: (recipe: Recipe) => void;
   onClearSpace: () => void;
-  onLogout: () => void;
-  onChangePassword: (currentPassword: string, newPassword: string) => { ok?: boolean; error?: string };
-  onResetPassword: (email: string, newPassword: string) => { ok?: boolean; error?: string };
+  onLogout: () => Promise<void> | void;
+  onChangePassword: (newPassword: string) => Promise<{ ok?: boolean; error?: string }>;
+  onResetPassword: (email: string) => Promise<{ ok?: boolean; message?: string; error?: string }>;
   onNotify: (msg: string, tone?: 'coral' | 'mint') => void;
 }
 
@@ -94,12 +94,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   // Password settings state
   const [showPasswordPanel, setShowPasswordPanel] = useState(false);
   const [passwordMode, setPasswordMode] = useState<'change' | 'forgot'>('change');
-  const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [resetEmail, setResetEmail] = useState(currentUser.email);
   const [showPwdChars, setShowPwdChars] = useState(false);
+  const [pwdLoading, setPwdLoading] = useState(false);
   const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdSuccess, setPwdSuccess] = useState<string | null>(null);
 
   const backendMode = getBackendMode();
 
@@ -591,31 +592,42 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
         {showPasswordPanel && (
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               setPwdError(null);
-              if (newPwd.length < 6) {
-                setPwdError('Le nouveau mot de passe doit contenir au moins 6 caractères.');
-                return;
-              }
-              if (newPwd !== confirmPwd) {
-                setPwdError('Les deux mots de passe ne correspondent pas.');
-                return;
-              }
-
-              const res =
-                passwordMode === 'change'
-                  ? onChangePassword(currentPwd, newPwd)
-                  : onResetPassword(resetEmail, newPwd);
-
-              if (res.error) {
-                setPwdError(res.error);
-              } else {
-                setCurrentPwd('');
-                setNewPwd('');
-                setConfirmPwd('');
-                setShowPasswordPanel(false);
-                setPasswordMode('change');
+              setPwdSuccess(null);
+              setPwdLoading(true);
+              try {
+                if (passwordMode === 'change') {
+                  if (newPwd.length < 6) {
+                    setPwdError('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+                    return;
+                  }
+                  if (newPwd !== confirmPwd) {
+                    setPwdError('Les deux mots de passe ne correspondent pas.');
+                    return;
+                  }
+                  const res = await onChangePassword(newPwd);
+                  if (res.error) {
+                    setPwdError(res.error);
+                  } else {
+                    setNewPwd('');
+                    setConfirmPwd('');
+                    setShowPasswordPanel(false);
+                  }
+                } else {
+                  const res = await onResetPassword(resetEmail);
+                  if (res.error) {
+                    setPwdError(res.error);
+                  } else {
+                    setPwdSuccess(
+                      res.message ??
+                        'Un lien de réinitialisation vient de vous être envoyé par email.'
+                    );
+                  }
+                }
+              } finally {
+                setPwdLoading(false);
               }
             }}
             className="pt-3 border-t border-gray-100 space-y-2.5 animate-screen"
@@ -626,6 +638,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 onClick={() => {
                   setPasswordMode('change');
                   setPwdError(null);
+                  setPwdSuccess(null);
                 }}
                 className={`py-1.5 rounded-lg text-[11.5px] font-bold transition-colors ${
                   passwordMode === 'change'
@@ -641,6 +654,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   setPasswordMode('forgot');
                   setResetEmail(currentUser.email);
                   setPwdError(null);
+                  setPwdSuccess(null);
                 }}
                 className={`py-1.5 rounded-lg text-[11.5px] font-bold transition-colors ${
                   passwordMode === 'forgot'
@@ -653,25 +667,37 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
 
             {passwordMode === 'change' ? (
-              <div className="relative">
-                <Lock className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPwdChars ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={newPwd}
+                    onChange={(e) => setNewPwd(e.target.value)}
+                    placeholder="Nouveau mot de passe (min. 6 caractères)"
+                    className="w-full h-10 pl-9 pr-10 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwdChars((v) => !v)}
+                    aria-label="Afficher ou masquer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400"
+                  >
+                    {showPwdChars ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <input
                   type={showPwdChars ? 'text' : 'password'}
                   required
-                  value={currentPwd}
-                  onChange={(e) => setCurrentPwd(e.target.value)}
-                  placeholder="Mot de passe actuel"
-                  className="w-full h-10 pl-9 pr-10 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
+                  minLength={6}
+                  value={confirmPwd}
+                  onChange={(e) => setConfirmPwd(e.target.value)}
+                  placeholder="Confirmer le nouveau mot de passe"
+                  className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPwdChars((v) => !v)}
-                  aria-label="Afficher ou masquer"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400"
-                >
-                  {showPwdChars ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
+              </>
             ) : (
               <input
                 type="email"
@@ -683,24 +709,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               />
             )}
 
-            <input
-              type={showPwdChars ? 'text' : 'password'}
-              required
-              minLength={6}
-              value={newPwd}
-              onChange={(e) => setNewPwd(e.target.value)}
-              placeholder="Nouveau mot de passe (min. 6 caractères)"
-              className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
-            />
-            <input
-              type={showPwdChars ? 'text' : 'password'}
-              required
-              minLength={6}
-              value={confirmPwd}
-              onChange={(e) => setConfirmPwd(e.target.value)}
-              placeholder="Confirmer le nouveau mot de passe"
-              className="w-full h-10 px-3.5 rounded-xl border border-gray-200 bg-[#FAFDFC] text-[13px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
-            />
+            {pwdSuccess && (
+              <p className="text-[11.5px] font-semibold text-pastel-mint-text bg-pastel-mint rounded-xl px-3 py-2">
+                {pwdSuccess}
+              </p>
+            )}
 
             {pwdError && (
               <p className="text-[11.5px] font-semibold text-red-500 px-1">{pwdError}</p>
@@ -708,11 +721,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             <button
               type="submit"
-              className="w-full h-10 rounded-xl bg-coral-500 hover:bg-coral-600 text-white text-[13px] font-bold shadow-coral transition-colors"
+              disabled={pwdLoading}
+              className="w-full h-10 rounded-xl bg-coral-500 hover:bg-coral-600 disabled:opacity-65 text-white text-[13px] font-bold shadow-coral transition-colors"
             >
-              {passwordMode === 'change'
+              {pwdLoading
+                ? 'Envoi en cours...'
+                : passwordMode === 'change'
                 ? 'Mettre à jour le mot de passe'
-                : 'Réinitialiser mon mot de passe'}
+                : 'Envoyer le lien par email'}
             </button>
           </form>
         )}

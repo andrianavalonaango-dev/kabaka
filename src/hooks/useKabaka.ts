@@ -25,35 +25,29 @@ import {
   getOutgoingInvitations,
 } from '../services/invitationService';
 import {
-  changeAccountPassword,
-  getCurrentUser,
+  AuthActionResult,
+  getCurrentSessionUser,
   loginAccount,
   logoutAccount,
   registerAccount,
-  resetForgottenPassword,
-  updateSessionUser,
+  requestPasswordReset,
+  subscribeToAuthChanges,
+  updateAccountPassword,
+  updateProfile,
 } from '../services/authService';
+import { isSupabaseConfigured } from '../services/supabaseClient';
 
 export function useKabakaStore() {
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getCurrentUser());
-  const [state, setState] = useState<KabakaState>(() => {
-    const user = getCurrentUser();
-    if (!user) return INITIAL_STATE;
-    const loaded = loadState(user.id);
-    return loaded.members.length > 0 ? loaded : createInitialStateForUser(user);
-  });
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+  const [state, setState] = useState<KabakaState>(INITIAL_STATE);
   const [toast, setToast] = useState<{ id: number; message: string; tone?: 'coral' | 'mint' } | null>(null);
   const [incomingInvitations, setIncomingInvitations] = useState<CircleInvitation[]>(() => {
     captureInviteFromUrl();
-    const user = getCurrentUser();
-    if (!user) return [];
-    consumeUrlInviteForUser(user);
-    return getIncomingInvitations(user.email);
+    return [];
   });
-  const [outgoingInvitations, setOutgoingInvitations] = useState<CircleInvitation[]>(() => {
-    const user = getCurrentUser();
-    return user ? getOutgoingInvitations(user.id) : [];
-  });
+  const [outgoingInvitations, setOutgoingInvitations] = useState<CircleInvitation[]>([]);
 
   const refreshInvitations = useCallback((user: UserAccount | null) => {
     if (!user) {
@@ -65,6 +59,53 @@ export function useKabakaStore() {
     setIncomingInvitations(getIncomingInvitations(user.email));
     setOutgoingInvitations(getOutgoingInvitations(user.id));
   }, []);
+
+  const hydrateUserState = useCallback(
+    (user: UserAccount | null) => {
+      setCurrentUser(user);
+      if (!user) {
+        setState(INITIAL_STATE);
+        refreshInvitations(null);
+        return;
+      }
+      const loaded = loadState(user.id);
+      const nextState = loaded.members.length > 0 ? loaded : createInitialStateForUser(user);
+      setState(nextState);
+      refreshInvitations(user);
+    },
+    [refreshInvitations]
+  );
+
+  // Restore Supabase Auth session on mount & subscribe to auth state changes
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
+
+    let mounted = true;
+    void getCurrentSessionUser().then((user) => {
+      if (!mounted) return;
+      hydrateUserState(user);
+      setAuthLoading(false);
+    });
+
+    const unsubscribe = subscribeToAuthChanges((event, user) => {
+      if (!mounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+      }
+      hydrateUserState(user);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [hydrateUserState]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -103,10 +144,22 @@ export function useKabakaStore() {
   }, [toast]);
 
   const register = useCallback(
-    (input: { name: string; email: string; password: string; circleName?: string }) => {
-      const result = registerAccount(input);
-      if (result.error || !result.user) {
-        return { error: result.error ?? 'Impossible de créer le compte.' };
+    async (input: {
+      name: string;
+      email: string;
+      password: string;
+      circleName?: string;
+    }): Promise<AuthActionResult> => {
+      const result = await registerAccount(input);
+      if (result.error) {
+        return { error: result.error };
+      }
+      if (result.needsEmailConfirmation) {
+        showToast('Vérifiez votre boîte mail pour confirmer votre compte.', 'mint');
+        return result;
+      }
+      if (!result.user) {
+        return { error: 'Impossible de créer le compte.' };
       }
       const user = result.user;
       const freshState = createInitialStateForUser(user);
@@ -121,26 +174,22 @@ export function useKabakaStore() {
   );
 
   const login = useCallback(
-    (input: { email: string; password: string }) => {
-      const result = loginAccount(input);
+    async (input: { email: string; password: string }): Promise<AuthActionResult> => {
+      const result = await loginAccount(input);
       if (result.error || !result.user) {
         return { error: result.error ?? 'Connexion impossible.' };
       }
-      const user = result.user;
-      const loaded = loadState(user.id);
-      const nextState = loaded.members.length > 0 ? loaded : createInitialStateForUser(user);
-      setCurrentUser(user);
-      setState(nextState);
-      refreshInvitations(user);
-      showToast(`Ravi de vous revoir, ${user.name} !`, 'mint');
-      return { user };
+      hydrateUserState(result.user);
+      showToast(`Ravi de vous revoir, ${result.user.name} !`, 'mint');
+      return { user: result.user };
     },
-    [refreshInvitations, showToast]
+    [hydrateUserState, showToast]
   );
 
-  const logout = useCallback(() => {
-    logoutAccount();
+  const logout = useCallback(async () => {
+    await logoutAccount();
     setCurrentUser(null);
+    setIsPasswordRecovery(false);
     setState(INITIAL_STATE);
     setIncomingInvitations([]);
     setOutgoingInvitations([]);
@@ -409,8 +458,9 @@ export function useKabakaStore() {
         };
       });
 
-      const updatedUser = updateSessionUser({ circleName: invitation.circleName });
-      if (updatedUser) setCurrentUser(updatedUser);
+      void updateProfile({ circleName: invitation.circleName }).then((updatedUser) => {
+        if (updatedUser) setCurrentUser(updatedUser);
+      });
       refreshInvitations(currentUser);
       showToast(`Vous avez rejoint « ${invitation.circleName} » !`, 'coral');
     },
@@ -466,8 +516,9 @@ export function useKabakaStore() {
       const cleaned = circleName.trim();
       if (!cleaned) return;
       setState((prev) => ({ ...prev, circleName: cleaned }));
-      const updatedUser = updateSessionUser({ circleName: cleaned });
-      if (updatedUser) setCurrentUser(updatedUser);
+      void updateProfile({ circleName: cleaned }).then((updatedUser) => {
+        if (updatedUser) setCurrentUser(updatedUser);
+      });
       showToast('Nom du foyer enregistré', 'mint');
     },
     [showToast]
@@ -487,9 +538,10 @@ export function useKabakaStore() {
   }, [currentUser, showToast]);
 
   const changePassword = useCallback(
-    (currentPassword: string, newPassword: string) => {
-      const res = changeAccountPassword({ currentPassword, newPassword });
+    async (newPassword: string) => {
+      const res = await updateAccountPassword(newPassword);
       if (res.ok) {
+        setIsPasswordRecovery(false);
         showToast('Mot de passe mis à jour', 'mint');
       }
       return res;
@@ -498,10 +550,10 @@ export function useKabakaStore() {
   );
 
   const resetPassword = useCallback(
-    (email: string, newPassword: string) => {
-      const res = resetForgottenPassword({ email, newPassword });
+    async (email: string) => {
+      const res = await requestPasswordReset(email);
       if (res.ok) {
-        showToast('Mot de passe réinitialisé', 'mint');
+        showToast('Email de réinitialisation envoyé', 'mint');
       }
       return res;
     },
@@ -510,6 +562,9 @@ export function useKabakaStore() {
 
   return {
     currentUser,
+    authLoading,
+    isPasswordRecovery,
+    clearPasswordRecovery: () => setIsPasswordRecovery(false),
     state,
     toast,
     incomingInvitations,

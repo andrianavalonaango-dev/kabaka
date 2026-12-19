@@ -14,7 +14,6 @@ export interface UserAccount {
   id: string;
   name: string;
   email: string;
-  password?: string; // Mock local auth only — replaced by Supabase Auth in production
   circleName: string;
   createdAt: string;
 }
