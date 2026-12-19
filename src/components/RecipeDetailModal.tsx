@@ -242,66 +242,78 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 {recipe.ingredients.length} éléments
               </span>
             </div>
-            <div className="bg-white rounded-3xl p-2 border border-mint-100/80 shadow-card divide-y divide-gray-100">
-              {recipe.ingredients.map((ing) => {
-                const checked = Boolean(checkedIngs[ing.id]);
-                const qty = scaleQuantity(ing.quantity, factor);
-                return (
-                  <button
-                    key={ing.id}
-                    type="button"
-                    onClick={() =>
-                      setCheckedIngs((prev) => ({ ...prev, [ing.id]: !prev[ing.id] }))
-                    }
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-mint-50/40 rounded-xl transition-colors"
-                  >
-                    <span
-                      className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors shrink-0 ${
-                        checked
-                          ? 'bg-mint-500 border-mint-500 text-white'
-                          : 'border-gray-300 bg-white'
-                      }`}
+            {recipe.ingredients.length === 0 ? (
+              <div className="bg-white rounded-3xl p-4 border border-dashed border-mint-200 text-[12.5px] text-ink-500">
+                Aucun ingrédient renseigné pour le moment.
+              </div>
+            ) : (
+              <div className="bg-white rounded-3xl p-2 border border-mint-100/80 shadow-card divide-y divide-gray-100">
+                {recipe.ingredients.map((ing) => {
+                  const checked = Boolean(checkedIngs[ing.id]);
+                  const qty = scaleQuantity(ing.quantity, factor);
+                  return (
+                    <button
+                      key={ing.id}
+                      type="button"
+                      onClick={() =>
+                        setCheckedIngs((prev) => ({ ...prev, [ing.id]: !prev[ing.id] }))
+                      }
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-mint-50/40 rounded-xl transition-colors"
                     >
-                      {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                    </span>
-                    <span
-                      className={`text-[13.5px] flex-1 ${
-                        checked ? 'line-through text-ink-400' : 'text-ink-900'
-                      }`}
-                    >
-                      <span className="font-semibold">
-                        {qty}
-                        {ing.unit ? ` ${ing.unit}` : ''}
-                      </span>{' '}
-                      {ing.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors shrink-0 ${
+                          checked
+                            ? 'bg-mint-500 border-mint-500 text-white'
+                            : 'border-gray-300 bg-white'
+                        }`}
+                      >
+                        {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                      </span>
+                      <span
+                        className={`text-[13.5px] flex-1 ${
+                          checked ? 'line-through text-ink-400' : 'text-ink-900'
+                        }`}
+                      >
+                        <span className="font-semibold">
+                          {qty}
+                          {ing.unit ? ` ${ing.unit}` : ''}
+                        </span>{' '}
+                        {ing.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* Steps */}
           <section className="space-y-2.5">
             <h3 className="text-[15px] font-bold text-ink-900">Étapes de préparation</h3>
-            <div className="space-y-2.5">
-              {recipe.steps.map((step, idx) => (
-                <div
-                  key={idx}
-                  className="bg-white rounded-2xl p-4 border border-mint-100/80 shadow-card flex gap-3.5"
-                >
-                  <span className="w-6 h-6 rounded-full bg-mint-100 text-mint-600 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
-                    {idx + 1}
-                  </span>
-                  <div className="space-y-0.5">
-                    <p className="text-[11px] font-semibold text-ink-400 uppercase tracking-wide">
-                      Étape {idx + 1}
-                    </p>
-                    <p className="text-[13.5px] text-ink-900 leading-relaxed">{step}</p>
+            {recipe.steps.length === 0 ? (
+              <div className="bg-white rounded-2xl p-4 border border-dashed border-mint-200 text-[12.5px] text-ink-500">
+                Aucune étape renseignée pour le moment.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {recipe.steps.map((step, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white rounded-2xl p-4 border border-mint-100/80 shadow-card flex gap-3.5"
+                  >
+                    <span className="w-6 h-6 rounded-full bg-mint-100 text-mint-600 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                      {idx + 1}
+                    </span>
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] font-semibold text-ink-400 uppercase tracking-wide">
+                        Étape {idx + 1}
+                      </p>
+                      <p className="text-[13.5px] text-ink-900 leading-relaxed">{step}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {recipe.sourceUrl && (

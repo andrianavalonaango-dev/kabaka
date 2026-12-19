@@ -130,15 +130,21 @@ export const AddRecipePage: React.FC<AddRecipePageProps> = ({
     onSave(
       {
         title: title.trim(),
-        description: `Recette maison ajoutée au carnet (${category}, ${parsedTime} min).`,
+        description:
+          draft?.description && draft.description.trim().length > 0
+            ? draft.description
+            : `Recette maison ajoutée au carnet (${category}, ${parsedTime} min).`,
         image,
         category,
+        tags: draft?.tags,
         prepTime: parsedTime,
+        cookTime: draft?.cookTime,
         servings: parsedServings,
         difficulty: parsedTime <= 20 ? 'Facile' : parsedTime <= 45 ? 'Moyen' : 'Élaboré',
         ingredients: finalIngredients,
         steps: finalSteps,
         source: draft?.source ?? 'Carnet familial',
+        sourceUrl: draft?.sourceUrl,
         isShared: shareWithCircle,
       },
       schedule
