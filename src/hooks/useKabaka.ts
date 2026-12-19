@@ -35,7 +35,7 @@ import {
   updateAccountPassword,
   updateProfile,
 } from '../services/authService';
-import { isSupabaseConfigured } from '../services/supabaseClient';
+import { isSupabaseConfigured, supabase } from '../services/supabaseClient';
 import {
   createUuid,
   deleteMealPlanRemote,
@@ -101,8 +101,15 @@ export function useKabakaStore() {
         }
       }
 
-      const circleId = targetCircleId ?? (await ensureUserActiveCircle(user));
-      if (!circleId) return;
+      let circleId: string | null | undefined = targetCircleId;
+      if (!circleId) {
+        const ensured = await ensureUserActiveCircle(user);
+        if (!ensured.circleId) {
+          if (ensured.error) showToast(ensured.error, 'coral');
+          return;
+        }
+        circleId = ensured.circleId;
+      }
 
       const cached = loadState(user.id);
       const [snapshot, incoming, outgoing] = await Promise.all([
@@ -570,32 +577,79 @@ export function useKabakaStore() {
   }, [showToast]);
 
   const inviteMember = useCallback(
-    async (name: string, email: string, role: MemberRole) => {
+    async (
+      name: string,
+      email: string,
+      role: MemberRole
+    ): Promise<{ ok: boolean; error?: string }> => {
       const safeRole: Exclude<MemberRole, 'Propriétaire'> =
         role === 'Propriétaire' ? 'Éditeur' : role;
-      const circleId = stateRef.current.circleId;
 
-      if (!isSupabaseConfigured || !currentUser || !circleId) {
-        showToast('Connectez-vous à Supabase pour envoyer une invitation.', 'coral');
-        return;
+      if (!isSupabaseConfigured || !supabase) {
+        const msg =
+          'Supabase n’est pas configuré dans cet environnement (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).';
+        showToast(msg, 'coral');
+        return { ok: false, error: msg };
+      }
+
+      const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+      if (sessionErr) {
+        console.error('[Kabaka] Erreur session Supabase:', sessionErr);
+      }
+
+      const sessionUser = sessionData.session?.user;
+      if (!sessionUser) {
+        const msg = 'Aucune session active. Veuillez vous connecter à votre compte.';
+        showToast(msg, 'coral');
+        return { ok: false, error: msg };
+      }
+
+      const senderAccount: UserAccount = currentUser ?? {
+        id: sessionUser.id,
+        name:
+          (sessionUser.user_metadata?.display_name as string | undefined) ||
+          sessionUser.email?.split('@')[0] ||
+          'Chef Kabaka',
+        email: (sessionUser.email ?? '').toLowerCase(),
+        circleName: stateRef.current.circleName,
+        createdAt: sessionUser.created_at ?? new Date().toISOString(),
+      };
+
+      let circleId = stateRef.current.circleId;
+      if (!circleId) {
+        const ensured = await ensureUserActiveCircle(senderAccount);
+        if (!ensured.circleId) {
+          const msg =
+            ensured.error ??
+            'Impossible de récupérer ou créer votre cercle familial sur Supabase.';
+          console.error('[Kabaka] ensureUserActiveCircle échoué:', msg);
+          showToast(msg, 'coral');
+          return { ok: false, error: msg };
+        }
+        circleId = ensured.circleId;
+        setState((prev) => ({ ...prev, circleId }));
       }
 
       const res = await createInvitationRemote({
         circleId,
-        sender: currentUser,
+        sender: senderAccount,
         recipientName: name,
         recipientEmail: email,
         role: safeRole,
       });
 
       if (res.error || !res.invitation) {
-        showToast(res.error ?? 'Impossible d’envoyer l’invitation.', 'coral');
-        return;
+        const msg = res.error ?? 'Impossible d’envoyer l’invitation.';
+        showToast(msg, 'coral');
+        return { ok: false, error: msg };
       }
 
-      setOutgoingInvitations((prev) => [res.invitation!, ...prev]);
+      setOutgoingInvitations((prev) => [
+        res.invitation!,
+        ...prev.filter((i) => i.id !== res.invitation!.id),
+      ]);
       const activity = buildActivity(
-        currentUser.name,
+        senderAccount.name,
         'joined',
         `a invité ${name.trim()} (${safeRole})`
       );
@@ -603,12 +657,13 @@ export function useKabakaStore() {
         ...prev,
         activities: [activity, ...prev.activities].slice(0, 30),
       }));
-      void insertActivityRemote(circleId, currentUser.id, {
-        memberName: currentUser.name,
+      void insertActivityRemote(circleId, senderAccount.id, {
+        memberName: senderAccount.name,
         action: 'joined',
         message: `a invité ${name.trim()} (${safeRole})`,
       });
       showToast(`Invitation envoyée à ${name} !`, 'coral');
+      return { ok: true };
     },
     [currentUser, showToast]
   );

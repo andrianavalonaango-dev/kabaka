@@ -44,7 +44,11 @@ interface ProfilePageProps {
   recipes: Recipe[];
   incomingInvitations: CircleInvitation[];
   outgoingInvitations: CircleInvitation[];
-  onInviteMember: (name: string, email: string, role: MemberRole) => Promise<void> | void;
+  onInviteMember: (
+    name: string,
+    email: string,
+    role: MemberRole
+  ) => Promise<{ ok: boolean; error?: string }> | void;
   onAcceptInvitation: (invitation: CircleInvitation) => Promise<void> | void;
   onDeclineInvitation: (invitationId: string) => Promise<void> | void;
   onCancelOutgoingInvitation: (invitationId: string) => Promise<void> | void;
@@ -91,6 +95,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<MemberRole>('Éditeur');
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [editingCircle, setEditingCircle] = useState(false);
   const [circleDraft, setCircleDraft] = useState(circleName);
@@ -120,14 +126,24 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
   };
 
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
-    onInviteMember(name, email, role);
-    setName('');
-    setEmail('');
-    setRole('Éditeur');
-    setShowInviteForm(false);
+    if (!name.trim() || !email.trim() || inviteLoading) return;
+    setInviteError(null);
+    setInviteLoading(true);
+    try {
+      const res = await onInviteMember(name, email, role);
+      if (res && !res.ok) {
+        setInviteError(res.error ?? 'Impossible d’envoyer l’invitation.');
+        return;
+      }
+      setName('');
+      setEmail('');
+      setRole('Éditeur');
+      setShowInviteForm(false);
+    } finally {
+      setInviteLoading(false);
+    }
   };
 
   return (
@@ -273,11 +289,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             ))}
           </div>
 
+          {inviteError && (
+            <p className="text-[12px] font-semibold text-red-600 bg-red-50 border border-red-200/70 rounded-xl px-3 py-2">
+              {inviteError}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="w-full h-11 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white text-sm font-bold shadow-coral transition-colors"
+            disabled={inviteLoading}
+            className="w-full h-11 rounded-2xl bg-coral-500 hover:bg-coral-600 disabled:opacity-65 text-white text-sm font-bold shadow-coral transition-colors"
           >
-            Envoyer l’invitation
+            {inviteLoading ? 'Envoi en cours...' : 'Envoyer l’invitation'}
           </button>
         </form>
       )}

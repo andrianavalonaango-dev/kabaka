@@ -138,15 +138,37 @@ function generateInviteCode(): string {
   return `KBK-${digits}`;
 }
 
-export async function ensureUserActiveCircle(user: UserAccount): Promise<string | null> {
-  if (!isSupabaseConfigured || !supabase) return null;
+export async function ensureUserActiveCircle(
+  user: UserAccount
+): Promise<{ circleId: string | null; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { circleId: null, error: 'Supabase non configuré.' };
+  }
+
+  // Ensure profile row exists (covers accounts created before schema.sql trigger)
+  const { error: profileUpsertErr } = await supabase.from('profiles').upsert(
+    {
+      id: user.id,
+      email: user.email.toLowerCase(),
+      display_name: user.name,
+      default_circle_name: user.circleName,
+    },
+    { onConflict: 'id' }
+  );
+  if (profileUpsertErr) {
+    console.error('[Kabaka] Erreur synchronisation profil:', profileUpsertErr);
+  }
 
   // 1. Check profile's active_circle_id and confirm membership
-  const { data: profile } = await supabase
+  const { data: profile, error: profileErr } = await supabase
     .from('profiles')
     .select('active_circle_id')
     .eq('id', user.id)
     .maybeSingle();
+
+  if (profileErr) {
+    console.error('[Kabaka] Erreur lecture profil:', profileErr);
+  }
 
   if (profile?.active_circle_id) {
     const { data: mem } = await supabase
@@ -155,15 +177,19 @@ export async function ensureUserActiveCircle(user: UserAccount): Promise<string 
       .eq('circle_id', profile.active_circle_id)
       .eq('user_id', user.id)
       .maybeSingle();
-    if (mem?.circle_id) return String(mem.circle_id);
+    if (mem?.circle_id) return { circleId: String(mem.circle_id) };
   }
 
   // 2. Otherwise pick any existing membership
-  const { data: memberships } = await supabase
+  const { data: memberships, error: memListErr } = await supabase
     .from('circle_members')
     .select('circle_id')
     .eq('user_id', user.id)
     .limit(1);
+
+  if (memListErr) {
+    console.error('[Kabaka] Erreur lecture circle_members:', memListErr);
+  }
 
   if (memberships && memberships.length > 0) {
     const circleId = String(memberships[0].circle_id);
@@ -171,7 +197,7 @@ export async function ensureUserActiveCircle(user: UserAccount): Promise<string 
       .from('profiles')
       .update({ active_circle_id: circleId })
       .eq('id', user.id);
-    return circleId;
+    return { circleId };
   }
 
   // 3. Create a personal/family circle for this new user
@@ -187,7 +213,8 @@ export async function ensureUserActiveCircle(user: UserAccount): Promise<string 
   });
 
   if (circleErr) {
-    return null;
+    console.error('[Kabaka] Erreur création cercle:', circleErr);
+    return { circleId: null, error: `Impossible de créer le cercle (${circleErr.message}).` };
   }
 
   const { error: memErr } = await supabase.from('circle_members').insert({
@@ -199,7 +226,8 @@ export async function ensureUserActiveCircle(user: UserAccount): Promise<string 
   });
 
   if (memErr) {
-    return null;
+    console.error('[Kabaka] Erreur ajout propriétaire dans circle_members:', memErr);
+    return { circleId: null, error: `Impossible de rejoindre le cercle créé (${memErr.message}).` };
   }
 
   await supabase
@@ -207,7 +235,7 @@ export async function ensureUserActiveCircle(user: UserAccount): Promise<string 
     .update({ active_circle_id: circleId })
     .eq('id', user.id);
 
-  return circleId;
+  return { circleId };
 }
 
 export async function loadCircleSnapshot(

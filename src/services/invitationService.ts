@@ -66,7 +66,19 @@ export async function createInvitationRemote(input: {
   role: Exclude<MemberRole, 'Propriétaire'>;
 }): Promise<{ invitation?: CircleInvitation; error?: string }> {
   if (!isSupabaseConfigured || !supabase) {
-    return { error: 'Supabase non configuré.' };
+    return {
+      error:
+        'Supabase n’est pas configuré (variables VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY absentes).',
+    };
+  }
+
+  const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+  if (sessionErr) {
+    console.error('[Kabaka] Erreur getSession lors de l’invitation:', sessionErr);
+  }
+  const sessionUser = sessionData.session?.user;
+  if (!sessionUser) {
+    return { error: 'Votre session Supabase a expiré. Veuillez vous reconnecter.' };
   }
 
   const dbRole = mapUiRoleToDb(input.role) === 'viewer' ? 'viewer' : 'editor';
@@ -76,7 +88,7 @@ export async function createInvitationRemote(input: {
     .from('circle_invitations')
     .insert({
       circle_id: input.circleId,
-      sender_id: input.sender.id,
+      sender_id: sessionUser.id,
       sender_name: input.sender.name,
       recipient_name: input.recipientName.trim(),
       recipient_email: recipientEmail,
@@ -87,7 +99,18 @@ export async function createInvitationRemote(input: {
     .single();
 
   if (error || !data) {
-    return { error: error?.message ?? 'Impossible d’envoyer l’invitation.' };
+    console.error('[Kabaka] Erreur insertion circle_invitations:', error);
+    if (error?.code === '42501') {
+      return {
+        error:
+          'Permission refusée par Supabase (RLS 42501). Vérifiez que vous êtes bien Propriétaire ou Éditeur du cercle.',
+      };
+    }
+    return {
+      error: error?.message
+        ? `Erreur Supabase (${error.code ?? 'DB'}) : ${error.message}`
+        : 'Impossible d’envoyer l’invitation.',
+    };
   }
 
   return { invitation: mapDbInvitation(data as Record<string, unknown>) };
