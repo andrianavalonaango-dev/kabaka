@@ -1,0 +1,458 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Search,
+  Clock,
+  Heart,
+  ChevronRight,
+  Users,
+  MapPin,
+  UserCircle2,
+  X,
+  Sparkles,
+  Plus,
+  ScanLine,
+  BookOpen,
+  CalendarClock,
+} from 'lucide-react';
+import { Category, PlannedMeal, Recipe, TabRoute } from '../types';
+import { CATEGORY_STYLES, DAY_META } from '../data/seed';
+import { filterRecipes } from '../services/recipeService';
+import { InstallPromptBanner } from '../components/InstallPrompt';
+import { CategoryIcon } from '../components/CategoryIcon';
+import { RecipeCover } from '../components/RecipeCover';
+
+interface HomePageProps {
+  recipes: Recipe[];
+  plans: PlannedMeal[];
+  circleName: string;
+  activeUser: string;
+  onOpenRecipe: (recipe: Recipe) => void;
+  onToggleFavorite: (recipeId: string) => void;
+  onNavigate: (tab: TabRoute) => void;
+}
+
+const CATEGORIES: Category[] = ['Entrées', 'Plats', 'Desserts', 'Rapide'];
+
+export const HomePage: React.FC<HomePageProps> = ({
+  recipes,
+  plans,
+  circleName,
+  activeUser,
+  onOpenRecipe,
+  onToggleFavorite,
+  onNavigate,
+}) => {
+  const [query, setQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<Category | 'Toutes'>('Toutes');
+
+  const recipeOfDay = useMemo(
+    () => recipes.find((r) => r.isRecipeOfDay) ?? recipes[0] ?? null,
+    [recipes]
+  );
+
+  const nextToCook = useMemo(() => {
+    const latestPlan = plans[plans.length - 1];
+    if (latestPlan) {
+      const r = recipes.find((rec) => rec.id === latestPlan.recipeId);
+      if (r) {
+        const dayFull = DAY_META.find((d) => d.key === latestPlan.day)?.full ?? latestPlan.day;
+        return { recipe: r, label: `${dayFull} · ${latestPlan.slot}`, by: latestPlan.plannedBy };
+      }
+    }
+    if (recipes[0]) {
+      return { recipe: recipes[0], label: 'Ajouté récemment', by: recipes[0].authorName };
+    }
+    return null;
+  }, [plans, recipes]);
+
+  const filteredRecipes = useMemo(
+    () => filterRecipes(recipes, query, activeCategory),
+    [recipes, query, activeCategory]
+  );
+
+  const isFiltering = query.trim().length > 0 || activeCategory !== 'Toutes';
+
+  return (
+    <div className="px-5 pt-safe pb-28 space-y-5 animate-screen">
+      {/* Header */}
+      <header className="flex items-center justify-between pt-2">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-tight text-coral-500 leading-none">
+            Kabaka
+          </h1>
+          <button
+            type="button"
+            onClick={() => onNavigate('profile')}
+            className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-500 hover:text-coral-500 transition-colors"
+          >
+            <Users className="w-3 h-3" />
+            <span>{circleName || `Bonjour ${activeUser}`}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('planning')}
+            aria-label="Planning de la semaine"
+            className="w-10 h-10 rounded-full bg-white shadow-card border border-mint-100/80 text-ink-600 hover:text-coral-500 flex items-center justify-center transition-colors"
+          >
+            <MapPin className="w-[18px] h-[18px]" strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('profile')}
+            aria-label="Profil et cercle familial"
+            className="w-10 h-10 rounded-full bg-white shadow-card border border-mint-100/80 text-ink-600 hover:text-coral-500 flex items-center justify-center transition-colors"
+          >
+            <UserCircle2 className="w-[20px] h-[20px]" strokeWidth={1.9} />
+          </button>
+        </div>
+      </header>
+
+      {/* Discreet PWA Install Banner */}
+      <InstallPromptBanner />
+
+      {/* Search Bar */}
+      <div className="relative">
+        <Search className="w-[18px] h-[18px] text-ink-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Rechercher un plat ou un ingrédient..."
+          className="w-full h-12 pl-11 pr-10 rounded-2xl bg-white border border-mint-100/80 shadow-card text-[14px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-coral-400/40 focus:border-coral-300 transition-all"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Effacer la recherche"
+            className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-mint-50 text-ink-500 flex items-center justify-center hover:bg-mint-100"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Section 1: Plat du Jour (populated or clean instruction card) */}
+      {!isFiltering && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-[16px] font-extrabold text-ink-900 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-coral-500" />
+              Plat du jour
+            </h2>
+            <span className="text-[11.5px] font-semibold text-mint-600">
+              {recipeOfDay ? 'À la une' : 'Mise en avant'}
+            </span>
+          </div>
+
+          {recipeOfDay ? (
+            <div
+              onClick={() => onOpenRecipe(recipeOfDay)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && onOpenRecipe(recipeOfDay)}
+              className="group relative bg-white rounded-[28px] overflow-hidden shadow-soft border border-white cursor-pointer transition-transform active:scale-[0.99]"
+            >
+              <div className="relative h-52 overflow-hidden bg-mint-100">
+                <RecipeCover
+                  image={recipeOfDay.image}
+                  title={recipeOfDay.title}
+                  category={recipeOfDay.category}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  iconClassName="w-16 h-16 opacity-60"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-ink-900/65 via-ink-900/15 to-transparent" />
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleFavorite(recipeOfDay.id);
+                  }}
+                  aria-label="Ajouter aux favoris"
+                  className={`absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/90 backdrop-blur-md flex items-center justify-center shadow-sm transition-transform active:scale-90 ${
+                    recipeOfDay.isFavorite ? 'text-coral-500' : 'text-ink-500'
+                  }`}
+                >
+                  <Heart
+                    className="w-4 h-4"
+                    fill={recipeOfDay.isFavorite ? 'currentColor' : 'none'}
+                  />
+                </button>
+
+                <div className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md text-[11.5px] font-bold text-ink-900 flex items-center gap-1.5 shadow-sm">
+                  <Clock className="w-3.5 h-3.5 text-coral-500" />
+                  {recipeOfDay.prepTime + (recipeOfDay.cookTime ?? 0)} min
+                </div>
+
+                <div className="absolute bottom-4 inset-x-4 flex items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-coral-200 mb-0.5">
+                      {recipeOfDay.category} · {recipeOfDay.servings} pers.
+                    </p>
+                    <h3 className="text-[20px] font-extrabold text-white leading-tight truncate">
+                      {recipeOfDay.title}
+                    </h3>
+                  </div>
+                  <span className="px-4 py-2 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-[12.5px] font-bold shadow-coral shrink-0 transition-colors">
+                    Découvrir
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-gradient-to-br from-white via-[#FAFDFC] to-mint-50 rounded-[28px] p-5 shadow-soft border border-mint-200/80 space-y-4">
+              <div className="flex items-start gap-3.5">
+                <span className="w-12 h-12 rounded-2xl bg-coral-50 text-coral-500 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-6 h-6" strokeWidth={1.9} />
+                </span>
+                <div className="space-y-1">
+                  <h3 className="text-[15.5px] font-extrabold text-ink-900">
+                    À quoi sert cette section ?
+                  </h3>
+                  <p className="text-[12.5px] text-ink-500 leading-relaxed">
+                    Le <span className="font-semibold text-ink-900">Plat du jour</span> met automatiquement en avant une recette phare de votre carnet avec son temps de préparation et un accès rapide aux étapes.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('add')}
+                  className="h-10 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white text-[12.5px] font-bold flex items-center justify-center gap-1.5 shadow-coral transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  Ajouter un plat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('import')}
+                  className="h-10 rounded-2xl bg-white hover:bg-mint-50 border border-mint-200 text-ink-900 text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <ScanLine className="w-3.5 h-3.5 text-mint-600" />
+                  Importer
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Horizontal Categories Carousel with Pro Vector Icons */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-[16px] font-extrabold text-ink-900">Catégories</h2>
+          {activeCategory !== 'Toutes' ? (
+            <button
+              type="button"
+              onClick={() => setActiveCategory('Toutes')}
+              className="text-xs font-bold text-coral-500 hover:underline"
+            >
+              Tout voir
+            </button>
+          ) : (
+            <span className="text-[11px] font-semibold text-ink-400">Filtrer par type</span>
+          )}
+        </div>
+
+        <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-5 px-5 pb-1">
+          {CATEGORIES.map((cat) => {
+            const style = CATEGORY_STYLES[cat];
+            const active = activeCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(active ? 'Toutes' : cat)}
+                className={`shrink-0 min-w-[122px] p-3.5 rounded-2xl border text-left transition-all duration-200 active:scale-95 ${
+                  style.bg
+                } ${
+                  active
+                    ? 'border-coral-500 ring-2 ring-coral-400/30 shadow-sm'
+                    : `${style.border} hover:brightness-[0.98]`
+                }`}
+              >
+                <span
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm mb-2.5 ${style.iconBg}`}
+                >
+                  <CategoryIcon category={cat} className="w-5 h-5" strokeWidth={2} />
+                </span>
+                <p className={`text-[13.5px] font-extrabold leading-tight ${style.text}`}>
+                  {cat}
+                </p>
+                <p className={`text-[10.5px] opacity-80 mt-0.5 ${style.text}`}>
+                  {style.subtitle}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section "À cuisiner" */}
+      {!isFiltering && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-[16px] font-extrabold text-ink-900">À cuisiner</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('planning')}
+              className="text-xs font-bold text-coral-500 inline-flex items-center gap-0.5"
+            >
+              Planning <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {nextToCook ? (
+            <button
+              type="button"
+              onClick={() => onOpenRecipe(nextToCook.recipe)}
+              className="w-full bg-white rounded-3xl p-3 border border-coral-200/70 shadow-card flex items-center gap-3.5 text-left hover:border-coral-300 transition-all active:scale-[0.99]"
+            >
+              <RecipeCover
+                image={nextToCook.recipe.image}
+                title={nextToCook.recipe.title}
+                category={nextToCook.recipe.category}
+                className="w-[72px] h-[72px] rounded-2xl object-cover shrink-0"
+                iconClassName="w-7 h-7"
+              />
+              <div className="flex-1 min-w-0">
+                <span className="inline-block px-2 py-0.5 rounded-full bg-coral-50 text-coral-600 text-[10.5px] font-bold capitalize mb-1">
+                  {nextToCook.label}
+                </span>
+                <h3 className="text-[15px] font-bold text-ink-900 truncate">
+                  {nextToCook.recipe.title}
+                </h3>
+                <p className="text-[12px] text-ink-500 mt-0.5">
+                  Par {nextToCook.by} · {nextToCook.recipe.prepTime + (nextToCook.recipe.cookTime ?? 0)} min
+                </p>
+              </div>
+              <span className="w-9 h-9 rounded-full bg-mint-50 text-mint-600 flex items-center justify-center shrink-0">
+                <ChevronRight className="w-4 h-4" />
+              </span>
+            </button>
+          ) : (
+            <div className="bg-white rounded-3xl p-4 border border-dashed border-mint-200 shadow-card flex items-start gap-3.5">
+              <span className="w-10 h-10 rounded-2xl bg-pastel-sky text-pastel-sky-text flex items-center justify-center shrink-0">
+                <CalendarClock className="w-5 h-5" strokeWidth={1.9} />
+              </span>
+              <div className="space-y-1">
+                <p className="text-[13.5px] font-bold text-ink-900">
+                  Votre prochain repas s’affiche ici
+                </p>
+                <p className="text-[12px] text-ink-500 leading-relaxed">
+                  Planifiez un plat dans l’onglet <span className="font-semibold text-ink-900">Planning</span> ou créez une recette pour savoir immédiatement quoi cuisiner.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Carnet grid */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-[16px] font-extrabold text-ink-900">
+            {isFiltering ? `Résultats (${filteredRecipes.length})` : 'Dans le carnet familial'}
+          </h2>
+          <span className="text-xs font-semibold text-ink-400">
+            {recipes.length} {recipes.length <= 1 ? 'recette' : 'recettes'}
+          </span>
+        </div>
+
+        {filteredRecipes.length === 0 ? (
+          <div className="bg-white rounded-3xl p-6 border border-mint-100 shadow-card text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-mint-50 text-mint-600 flex items-center justify-center mx-auto">
+              {isFiltering ? (
+                <Search className="w-5 h-5" strokeWidth={1.9} />
+              ) : (
+                <BookOpen className="w-5 h-5" strokeWidth={1.9} />
+              )}
+            </div>
+            <div className="space-y-1">
+              <p className="text-[14.5px] font-extrabold text-ink-900">
+                {isFiltering ? 'Aucune recette correspondante' : 'Votre carnet est encore vide'}
+              </p>
+              <p className="text-[12px] text-ink-500 leading-relaxed max-w-[290px] mx-auto">
+                {isFiltering
+                  ? 'Essayez un autre mot-clé ou changez de catégorie pour afficher vos plats.'
+                  : 'Cette section regroupe toutes les recettes de votre foyer. Utilisez le bouton central (+) pour rédiger un plat ou l’onglet Importer pour extraire une recette depuis un lien ou une photo.'}
+              </p>
+            </div>
+            {!isFiltering && (
+              <button
+                type="button"
+                onClick={() => onNavigate('add')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-coral-50 hover:bg-coral-100 text-coral-600 text-[12px] font-bold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Créer ma première recette
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {filteredRecipes.map((recipe) => {
+              const cat = CATEGORY_STYLES[recipe.category];
+              return (
+                <div
+                  key={recipe.id}
+                  onClick={() => onOpenRecipe(recipe)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === 'Enter' && onOpenRecipe(recipe)}
+                  className="bg-white rounded-3xl overflow-hidden shadow-card border border-white hover:border-mint-200 transition-all cursor-pointer active:scale-[0.98] flex flex-col"
+                >
+                  <div className="relative h-28 bg-mint-100">
+                    <RecipeCover
+                      image={recipe.image}
+                      title={recipe.title}
+                      category={recipe.category}
+                      className="w-full h-full object-cover"
+                      iconClassName="w-9 h-9"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(recipe.id);
+                      }}
+                      aria-label="Favori"
+                      className={`absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm ${
+                        recipe.isFavorite ? 'text-coral-500' : 'text-ink-400'
+                      }`}
+                    >
+                      <Heart
+                        className="w-3.5 h-3.5"
+                        fill={recipe.isFavorite ? 'currentColor' : 'none'}
+                      />
+                    </button>
+                  </div>
+                  <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                    <h3 className="text-[13.5px] font-bold text-ink-900 leading-snug line-clamp-2">
+                      {recipe.title}
+                    </h3>
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${cat.bg} ${cat.text}`}
+                      >
+                        <CategoryIcon category={recipe.category} className="w-3 h-3" strokeWidth={2.2} />
+                        {recipe.category}
+                      </span>
+                      <span className="text-[11px] font-medium text-ink-500">
+                        {recipe.prepTime + (recipe.cookTime ?? 0)} min
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
