@@ -324,7 +324,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-mint-600 hover:underline"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Voir la source originale ({recipe.source})
+              Source{recipe.source ? ` : ${recipe.source}` : ''}
             </a>
           )}
         </div>
