@@ -1,7 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   CircleInvitation,
-  CircleMember,
   DayKey,
   KabakaState,
   MealSlot,
@@ -12,17 +11,18 @@ import {
 } from '../types';
 import { INITIAL_STATE, createInitialStateForUser } from '../data/seed';
 import { loadState, saveState, resetState } from '../services/storageService';
-import { createId } from '../services/recipeService';
-import { buildActivity, buildMember } from '../services/circleService';
+import { buildActivity } from '../services/circleService';
 import {
-  acceptInvitationRecord,
-  cancelOutgoingInvitationRecord,
+  acceptInvitationByTokenRemote,
   captureInviteFromUrl,
-  consumeUrlInviteForUser,
-  createInvitationRecord,
-  declineInvitationRecord,
-  getIncomingInvitations,
-  getOutgoingInvitations,
+  clearPendingInviteToken,
+  createInvitationRemote,
+  declineInvitationRemote,
+  fetchIncomingInvitationsRemote,
+  fetchOutgoingInvitationsRemote,
+  getPendingInviteToken,
+  revokeInvitationRemote,
+  subscribeInvitationsRealtime,
 } from '../services/invitationService';
 import {
   AuthActionResult,
@@ -36,6 +36,21 @@ import {
   updateProfile,
 } from '../services/authService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
+import {
+  createUuid,
+  deleteMealPlanRemote,
+  deleteRecipeRemote,
+  ensureUserActiveCircle,
+  insertActivityRemote,
+  insertRecipeRemote,
+  loadCircleSnapshot,
+  removeMemberRemote,
+  subscribeCircleRealtime,
+  updateCircleNameRemote,
+  updateMemberRoleRemote,
+  updateRecipeRemote,
+  upsertMealPlanRemote,
+} from '../services/supabaseDataService';
 
 export function useKabakaStore() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
@@ -49,34 +64,84 @@ export function useKabakaStore() {
   });
   const [outgoingInvitations, setOutgoingInvitations] = useState<CircleInvitation[]>([]);
 
-  const refreshInvitations = useCallback((user: UserAccount | null) => {
-    if (!user) {
-      setIncomingInvitations([]);
-      setOutgoingInvitations([]);
-      return;
-    }
-    consumeUrlInviteForUser(user);
-    setIncomingInvitations(getIncomingInvitations(user.email));
-    setOutgoingInvitations(getOutgoingInvitations(user.id));
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const showToast = useCallback((message: string, tone: 'coral' | 'mint' = 'mint') => {
+    setToast({ id: Date.now(), message, tone });
   }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Persist lightweight per-user offline cache
+  useEffect(() => {
+    if (!currentUser) return;
+    saveState(state, currentUser.id);
+  }, [state, currentUser]);
+
+  const syncFromRemote = useCallback(
+    async (user: UserAccount, preferredCircleId?: string) => {
+      if (!isSupabaseConfigured) return;
+
+      // Consume any ?invite=<token> captured before login/signup
+      let targetCircleId = preferredCircleId;
+      const pendingToken = getPendingInviteToken();
+      if (pendingToken) {
+        const accepted = await acceptInvitationByTokenRemote(pendingToken);
+        clearPendingInviteToken();
+        if (accepted.ok && accepted.circleId) {
+          targetCircleId = accepted.circleId;
+          showToast(`Vous avez rejoint « ${accepted.circleName ?? 'le cercle'} » !`, 'coral');
+        } else if (accepted.error) {
+          showToast(accepted.error, 'mint');
+        }
+      }
+
+      const circleId = targetCircleId ?? (await ensureUserActiveCircle(user));
+      if (!circleId) return;
+
+      const cached = loadState(user.id);
+      const [snapshot, incoming, outgoing] = await Promise.all([
+        loadCircleSnapshot(circleId, user, cached.shoppingChecks),
+        fetchIncomingInvitationsRemote(user.email),
+        fetchOutgoingInvitationsRemote(circleId),
+      ]);
+
+      if (snapshot) {
+        setState(snapshot);
+      }
+      setIncomingInvitations(incoming);
+      setOutgoingInvitations(outgoing);
+    },
+    [showToast]
+  );
 
   const hydrateUserState = useCallback(
     (user: UserAccount | null) => {
       setCurrentUser(user);
       if (!user) {
         setState(INITIAL_STATE);
-        refreshInvitations(null);
+        setIncomingInvitations([]);
+        setOutgoingInvitations([]);
         return;
       }
-      const loaded = loadState(user.id);
-      const nextState = loaded.members.length > 0 ? loaded : createInitialStateForUser(user);
-      setState(nextState);
-      refreshInvitations(user);
+
+      // 1. Immediate offline cache hydration
+      const cached = loadState(user.id);
+      const initial = cached.members.length > 0 ? cached : createInitialStateForUser(user);
+      setState(initial);
+
+      // 2. Background Supabase sync
+      void syncFromRemote(user, cached.circleId);
     },
-    [refreshInvitations]
+    [syncFromRemote]
   );
 
-  // Restore Supabase Auth session on mount & subscribe to auth state changes
+  // Restore Supabase Auth session on mount & subscribe to auth changes
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setAuthLoading(false);
@@ -107,41 +172,44 @@ export function useKabakaStore() {
     };
   }, [hydrateUserState]);
 
+  // Realtime subscriptions for active circle & instant invitations
   useEffect(() => {
-    if (!currentUser) return;
-    saveState(state, currentUser.id);
-  }, [state, currentUser]);
+    if (!isSupabaseConfigured || !currentUser || !state.circleId) return;
 
-  // Listen for cross-tab or focus updates so invitations appear immediately
-  useEffect(() => {
-    if (!currentUser) return;
-    const sync = () => {
-      refreshInvitations(currentUser);
-      const latest = loadState(currentUser.id);
-      if (latest.members.length > 0) {
-        setState((prev) => ({
-          ...prev,
-          members: latest.members,
-        }));
-      }
-    };
-    window.addEventListener('focus', sync);
-    window.addEventListener('storage', sync);
+    const circleId = state.circleId;
+    const unsubCircle = subscribeCircleRealtime(circleId, () => {
+      void loadCircleSnapshot(circleId, currentUser, stateRef.current.shoppingChecks).then(
+        (snapshot) => {
+          if (snapshot) setState(snapshot);
+        }
+      );
+    });
+
+    const unsubInvites = subscribeInvitationsRealtime(currentUser.id, () => {
+      void Promise.all([
+        fetchIncomingInvitationsRemote(currentUser.email),
+        fetchOutgoingInvitationsRemote(circleId),
+      ]).then(([inc, out]) => {
+        setIncomingInvitations(inc);
+        setOutgoingInvitations(out);
+      });
+    });
+
     return () => {
-      window.removeEventListener('focus', sync);
-      window.removeEventListener('storage', sync);
+      unsubCircle();
+      unsubInvites();
     };
-  }, [currentUser, refreshInvitations]);
+  }, [currentUser, state.circleId]);
 
-  const showToast = useCallback((message: string, tone: 'coral' | 'mint' = 'mint') => {
-    setToast({ id: Date.now(), message, tone });
-  }, []);
+  const currentUserRole: MemberRole = useMemo(() => {
+    if (!currentUser) return 'Propriétaire';
+    const me = state.members.find(
+      (m) => m.email.toLowerCase() === currentUser.email.toLowerCase()
+    );
+    return me?.role ?? 'Propriétaire';
+  }, [currentUser, state.members]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2800);
-    return () => clearTimeout(t);
-  }, [toast]);
+  const canEditCircle = currentUserRole !== 'Lecteur';
 
   const register = useCallback(
     async (input: {
@@ -151,26 +219,18 @@ export function useKabakaStore() {
       circleName?: string;
     }): Promise<AuthActionResult> => {
       const result = await registerAccount(input);
-      if (result.error) {
-        return { error: result.error };
-      }
+      if (result.error) return { error: result.error };
       if (result.needsEmailConfirmation) {
         showToast('Vérifiez votre boîte mail pour confirmer votre compte.', 'mint');
         return result;
       }
-      if (!result.user) {
-        return { error: 'Impossible de créer le compte.' };
-      }
-      const user = result.user;
-      const freshState = createInitialStateForUser(user);
-      setCurrentUser(user);
-      setState(freshState);
-      saveState(freshState, user.id);
-      refreshInvitations(user);
-      showToast(`Bienvenue sur Kabaka, ${user.name} !`, 'coral');
-      return { user };
+      if (!result.user) return { error: 'Impossible de créer le compte.' };
+
+      hydrateUserState(result.user);
+      showToast(`Bienvenue sur Kabaka, ${result.user.name} !`, 'coral');
+      return { user: result.user };
     },
-    [refreshInvitations, showToast]
+    [hydrateUserState, showToast]
   );
 
   const login = useCallback(
@@ -202,42 +262,45 @@ export function useKabakaStore() {
       schedule?: { day: DayKey; slot: MealSlot } | null,
       activityVerb: 'added' | 'imported' = 'added'
     ): Recipe => {
+      const previous = stateRef.current;
+      const author = recipe.authorName ?? previous.activeUser ?? currentUser?.name ?? 'Vous';
       const created: Recipe = {
         ...recipe,
-        id: recipe.id ?? createId('rec'),
-        authorName: recipe.authorName ?? state.activeUser ?? currentUser?.name ?? 'Vous',
+        id: createUuid(),
+        authorName: author,
         createdAt: new Date().toISOString(),
       };
 
-      setState((prev) => {
-        const nextPlans = schedule
+      const newPlan: PlannedMeal | null = schedule
+        ? {
+            id: createUuid(),
+            day: schedule.day,
+            slot: schedule.slot,
+            recipeId: created.id,
+            plannedBy: author,
+          }
+        : null;
+
+      const verbText = activityVerb === 'imported' ? 'a importé' : 'a ajouté';
+      const activity = buildActivity(
+        author,
+        activityVerb,
+        `${verbText} : ${created.title}`,
+        created.id
+      );
+
+      // Optimistic update
+      setState((prev) => ({
+        ...prev,
+        recipes: [created, ...prev.recipes],
+        plans: newPlan
           ? [
-              ...prev.plans.filter((p) => !(p.day === schedule.day && p.slot === schedule.slot)),
-              {
-                id: createId('plan'),
-                day: schedule.day,
-                slot: schedule.slot,
-                recipeId: created.id,
-                plannedBy: prev.activeUser,
-              },
+              ...prev.plans.filter((p) => !(p.day === newPlan.day && p.slot === newPlan.slot)),
+              newPlan,
             ]
-          : prev.plans;
-
-        const verbText = activityVerb === 'imported' ? 'a importé' : 'a ajouté';
-        const activity = buildActivity(
-          prev.activeUser || currentUser?.name || 'Vous',
-          activityVerb,
-          `${verbText} : ${created.title}`,
-          created.id
-        );
-
-        return {
-          ...prev,
-          recipes: [created, ...prev.recipes],
-          plans: nextPlans,
-          activities: [activity, ...prev.activities].slice(0, 30),
-        };
-      });
+          : prev.plans,
+        activities: [activity, ...prev.activities].slice(0, 30),
+      }));
 
       showToast(
         schedule
@@ -245,134 +308,250 @@ export function useKabakaStore() {
           : `« ${created.title} » ajouté au carnet !`,
         'coral'
       );
-      return created;
-    },
-    [state.activeUser, currentUser?.name, showToast]
-  );
 
-  const updateRecipe = useCallback(
-    async (updated: Recipe): Promise<{ ok: boolean; error?: string }> => {
-      try {
-        if (!updated.title.trim()) {
-          return { ok: false, error: 'Le titre de la recette est obligatoire.' };
-        }
-        setState((prev) => {
-          const nextState: KabakaState = {
-            ...prev,
-            recipes: prev.recipes.map((r) => (r.id === updated.id ? updated : r)),
-          };
-          if (currentUser) {
-            saveState(nextState, currentUser.id);
+      // Sync to Supabase with rollback on error
+      if (isSupabaseConfigured && currentUser && previous.circleId) {
+        const circleId = previous.circleId;
+        void (async () => {
+          const res = await insertRecipeRemote(circleId, currentUser.id, created);
+          if (!res.ok) {
+            setState(previous);
+            showToast('Erreur de sauvegarde sur le serveur. Modification annulée.', 'coral');
+            return;
           }
-          return nextState;
-        });
-        showToast('Recette mise à jour', 'mint');
-        return { ok: true };
-      } catch {
-        return {
-          ok: false,
-          error: 'Impossible d’enregistrer les modifications pour le moment. Réessayez.',
-        };
+          if (newPlan) {
+            await upsertMealPlanRemote(circleId, currentUser.id, newPlan);
+          }
+          await insertActivityRemote(circleId, currentUser.id, {
+            memberName: author,
+            action: activityVerb,
+            message: `${verbText} : ${created.title}`,
+            recipeId: created.id,
+          });
+        })();
       }
+
+      return created;
     },
     [currentUser, showToast]
   );
 
+  const updateRecipe = useCallback(
+    async (updated: Recipe): Promise<{ ok: boolean; error?: string }> => {
+      if (!canEditCircle) {
+        return { ok: false, error: 'Mode lecture seule : vous ne pouvez pas modifier cette recette.' };
+      }
+      if (!updated.title.trim()) {
+        return { ok: false, error: 'Le titre de la recette est obligatoire.' };
+      }
+
+      const previous = stateRef.current;
+      setState((prev) => ({
+        ...prev,
+        recipes: prev.recipes.map((r) => (r.id === updated.id ? updated : r)),
+      }));
+
+      if (isSupabaseConfigured && previous.circleId) {
+        const res = await updateRecipeRemote(previous.circleId, updated);
+        if (!res.ok) {
+          setState(previous);
+          return {
+            ok: false,
+            error: 'Impossible d’enregistrer sur le serveur. Vérifiez votre connexion.',
+          };
+        }
+      }
+
+      showToast('Recette mise à jour', 'mint');
+      return { ok: true };
+    },
+    [canEditCircle, showToast]
+  );
+
   const deleteRecipe = useCallback(
     (recipeId: string) => {
+      if (!canEditCircle) {
+        showToast('Mode lecture seule : suppression impossible.', 'mint');
+        return;
+      }
+      const previous = stateRef.current;
       setState((prev) => ({
         ...prev,
         recipes: prev.recipes.filter((r) => r.id !== recipeId),
         plans: prev.plans.filter((p) => p.recipeId !== recipeId),
       }));
       showToast('Recette supprimée du carnet', 'mint');
+
+      if (isSupabaseConfigured && previous.circleId) {
+        void deleteRecipeRemote(previous.circleId, recipeId).then((res) => {
+          if (!res.ok) {
+            setState(previous);
+            showToast('Erreur serveur : suppression annulée.', 'coral');
+          }
+        });
+      }
     },
-    [showToast]
+    [canEditCircle, showToast]
   );
 
-  const toggleFavorite = useCallback((recipeId: string) => {
-    setState((prev) => ({
-      ...prev,
-      recipes: prev.recipes.map((r) =>
-        r.id === recipeId ? { ...r, isFavorite: !r.isFavorite } : r
-      ),
-    }));
-  }, []);
+  const toggleFavorite = useCallback(
+    (recipeId: string) => {
+      const previous = stateRef.current;
+      const target = previous.recipes.find((r) => r.id === recipeId);
+      if (!target) return;
+      const updated = { ...target, isFavorite: !target.isFavorite };
+
+      setState((prev) => ({
+        ...prev,
+        recipes: prev.recipes.map((r) => (r.id === recipeId ? updated : r)),
+      }));
+
+      if (isSupabaseConfigured && previous.circleId && canEditCircle) {
+        void updateRecipeRemote(previous.circleId, updated).then((res) => {
+          if (!res.ok) setState(previous);
+        });
+      }
+    },
+    [canEditCircle]
+  );
 
   const assignMeal = useCallback(
     (day: DayKey, slot: MealSlot, recipeId: string) => {
-      setState((prev) => {
-        const recipe = prev.recipes.find((r) => r.id === recipeId);
-        const filtered = prev.plans.filter((p) => !(p.day === day && p.slot === slot));
-        const newPlan: PlannedMeal = {
-          id: createId('plan'),
-          day,
-          slot,
-          recipeId,
-          plannedBy: prev.activeUser || currentUser?.name || 'Vous',
-        };
-        const dayLabels: Record<DayKey, string> = {
-          lun: 'lundi',
-          mar: 'mardi',
-          mer: 'mercredi',
-          jeu: 'jeudi',
-          ven: 'vendredi',
-          sam: 'samedi',
-          dim: 'dimanche',
-        };
-        const activity = recipe
-          ? buildActivity(
-              prev.activeUser || currentUser?.name || 'Vous',
-              'planned',
-              `a planifié ${recipe.title} (${dayLabels[day]} ${slot})`,
-              recipe.id
-            )
-          : null;
+      if (!canEditCircle) {
+        showToast('Mode lecture seule : planning non modifiable.', 'mint');
+        return;
+      }
+      const previous = stateRef.current;
+      const recipe = previous.recipes.find((r) => r.id === recipeId);
+      const actorName = previous.activeUser || currentUser?.name || 'Vous';
+      const newPlan: PlannedMeal = {
+        id: createUuid(),
+        day,
+        slot,
+        recipeId,
+        plannedBy: actorName,
+      };
+      const dayLabels: Record<DayKey, string> = {
+        lun: 'lundi',
+        mar: 'mardi',
+        mer: 'mercredi',
+        jeu: 'jeudi',
+        ven: 'vendredi',
+        sam: 'samedi',
+        dim: 'dimanche',
+      };
+      const activity = recipe
+        ? buildActivity(
+            actorName,
+            'planned',
+            `a planifié ${recipe.title} (${dayLabels[day]} ${slot})`,
+            recipe.id
+          )
+        : null;
 
-        return {
-          ...prev,
-          plans: [...filtered, newPlan],
-          activities: activity ? [activity, ...prev.activities].slice(0, 30) : prev.activities,
-        };
-      });
+      setState((prev) => ({
+        ...prev,
+        plans: [...prev.plans.filter((p) => !(p.day === day && p.slot === slot)), newPlan],
+        activities: activity ? [activity, ...prev.activities].slice(0, 30) : prev.activities,
+      }));
       showToast('Repas ajouté au planning !', 'mint');
+
+      if (isSupabaseConfigured && currentUser && previous.circleId) {
+        const circleId = previous.circleId;
+        void upsertMealPlanRemote(circleId, currentUser.id, newPlan).then((res) => {
+          if (!res.ok) {
+            setState(previous);
+            showToast('Erreur serveur : planning non enregistré.', 'coral');
+            return;
+          }
+          if (recipe) {
+            void insertActivityRemote(circleId, currentUser.id, {
+              memberName: actorName,
+              action: 'planned',
+              message: `a planifié ${recipe.title} (${dayLabels[day]} ${slot})`,
+              recipeId: recipe.id,
+            });
+          }
+        });
+      }
     },
-    [currentUser?.name, showToast]
+    [canEditCircle, currentUser, showToast]
   );
 
   const moveMeal = useCallback(
     (planId: string, targetDay: DayKey, targetSlot: MealSlot) => {
-      setState((prev) => {
-        const plan = prev.plans.find((p) => p.id === planId);
-        if (!plan) return prev;
-        const targetExisting = prev.plans.find(
-          (p) => p.day === targetDay && p.slot === targetSlot && p.id !== planId
-        );
-        const nextPlans = prev.plans.map((p) => {
-          if (p.id === planId) {
-            return { ...p, day: targetDay, slot: targetSlot };
-          }
-          if (targetExisting && p.id === targetExisting.id) {
-            return { ...p, day: plan.day, slot: plan.slot };
-          }
+      if (!canEditCircle) {
+        showToast('Mode lecture seule : planning non modifiable.', 'mint');
+        return;
+      }
+      const previous = stateRef.current;
+      const plan = previous.plans.find((p) => p.id === planId);
+      if (!plan) return;
+      const targetExisting = previous.plans.find(
+        (p) => p.day === targetDay && p.slot === targetSlot && p.id !== planId
+      );
+
+      const movedPlan: PlannedMeal = { ...plan, day: targetDay, slot: targetSlot };
+      const swappedPlan: PlannedMeal | null = targetExisting
+        ? { ...targetExisting, day: plan.day, slot: plan.slot }
+        : null;
+
+      setState((prev) => ({
+        ...prev,
+        plans: prev.plans.map((p) => {
+          if (p.id === planId) return movedPlan;
+          if (swappedPlan && p.id === swappedPlan.id) return swappedPlan;
           return p;
-        });
-        return { ...prev, plans: nextPlans };
-      });
+        }),
+      }));
       showToast('Repas déplacé !', 'mint');
+
+      if (isSupabaseConfigured && currentUser && previous.circleId) {
+        const circleId = previous.circleId;
+        void (async () => {
+          if (!swappedPlan) {
+            await deleteMealPlanRemote(circleId, plan.day, plan.slot);
+          }
+          const res1 = await upsertMealPlanRemote(circleId, currentUser.id, movedPlan);
+          const res2 = swappedPlan
+            ? await upsertMealPlanRemote(circleId, currentUser.id, swappedPlan)
+            : { ok: true };
+          if (!res1.ok || !res2.ok) {
+            setState(previous);
+            showToast('Erreur serveur : déplacement annulé.', 'coral');
+          }
+        })();
+      }
     },
-    [showToast]
+    [canEditCircle, currentUser, showToast]
   );
 
   const removeMeal = useCallback(
     (planId: string) => {
+      if (!canEditCircle) {
+        showToast('Mode lecture seule : planning non modifiable.', 'mint');
+        return;
+      }
+      const previous = stateRef.current;
+      const target = previous.plans.find((p) => p.id === planId);
+      if (!target) return;
+
       setState((prev) => ({
         ...prev,
         plans: prev.plans.filter((p) => p.id !== planId),
       }));
       showToast('Créneau libéré', 'mint');
+
+      if (isSupabaseConfigured && previous.circleId) {
+        void deleteMealPlanRemote(previous.circleId, target.day, target.slot).then((res) => {
+          if (!res.ok) {
+            setState(previous);
+            showToast('Erreur serveur : suppression annulée.', 'coral');
+          }
+        });
+      }
     },
-    [showToast]
+    [canEditCircle, showToast]
   );
 
   const toggleShoppingCheck = useCallback((key: string) => {
@@ -391,122 +570,126 @@ export function useKabakaStore() {
   }, [showToast]);
 
   const inviteMember = useCallback(
-    (name: string, email: string, role: MemberRole) => {
+    async (name: string, email: string, role: MemberRole) => {
       const safeRole: Exclude<MemberRole, 'Propriétaire'> =
         role === 'Propriétaire' ? 'Éditeur' : role;
+      const circleId = stateRef.current.circleId;
 
-      if (currentUser) {
-        createInvitationRecord({
-          inviteCode: state.inviteCode,
-          circleName: state.circleName,
-          sender: currentUser,
-          recipientName: name,
-          recipientEmail: email,
-          role: safeRole,
-        });
-        setOutgoingInvitations(getOutgoingInvitations(currentUser.id));
+      if (!isSupabaseConfigured || !currentUser || !circleId) {
+        showToast('Connectez-vous à Supabase pour envoyer une invitation.', 'coral');
+        return;
       }
 
-      setState((prev) => {
-        const newMember: CircleMember = buildMember(name, email, safeRole, prev.members.length);
-        const activity = buildActivity(
-          prev.activeUser || currentUser?.name || 'Vous',
-          'joined',
-          `a invité ${newMember.name} (${safeRole})`
-        );
-        return {
-          ...prev,
-          members: [...prev.members, newMember],
-          activities: [activity, ...prev.activities].slice(0, 30),
-        };
+      const res = await createInvitationRemote({
+        circleId,
+        sender: currentUser,
+        recipientName: name,
+        recipientEmail: email,
+        role: safeRole,
+      });
+
+      if (res.error || !res.invitation) {
+        showToast(res.error ?? 'Impossible d’envoyer l’invitation.', 'coral');
+        return;
+      }
+
+      setOutgoingInvitations((prev) => [res.invitation!, ...prev]);
+      const activity = buildActivity(
+        currentUser.name,
+        'joined',
+        `a invité ${name.trim()} (${safeRole})`
+      );
+      setState((prev) => ({
+        ...prev,
+        activities: [activity, ...prev.activities].slice(0, 30),
+      }));
+      void insertActivityRemote(circleId, currentUser.id, {
+        memberName: currentUser.name,
+        action: 'joined',
+        message: `a invité ${name.trim()} (${safeRole})`,
       });
       showToast(`Invitation envoyée à ${name} !`, 'coral');
-    },
-    [currentUser, state.inviteCode, state.circleName, showToast]
-  );
-
-  const acceptInvitation = useCallback(
-    (invitationId: string) => {
-      if (!currentUser) return;
-      const { invitation, senderMembers } = acceptInvitationRecord(invitationId, currentUser);
-      if (!invitation) return;
-
-      setState((prev) => {
-        const nextMembers = senderMembers ?? [
-          ...prev.members,
-          {
-            ...buildMember(
-              invitation.senderName,
-              invitation.senderEmail || 'cercle@kabaka.fr',
-              'Propriétaire',
-              prev.members.length
-            ),
-            status: 'Actif' as const,
-          },
-        ];
-        const activity = buildActivity(
-          currentUser.name,
-          'joined',
-          `a rejoint le cercle ${invitation.circleName}`
-        );
-        return {
-          ...prev,
-          circleName: invitation.circleName,
-          inviteCode: invitation.inviteCode,
-          members: nextMembers,
-          activities: [activity, ...prev.activities].slice(0, 30),
-        };
-      });
-
-      void updateProfile({ circleName: invitation.circleName }).then((updatedUser) => {
-        if (updatedUser) setCurrentUser(updatedUser);
-      });
-      refreshInvitations(currentUser);
-      showToast(`Vous avez rejoint « ${invitation.circleName} » !`, 'coral');
-    },
-    [currentUser, refreshInvitations, showToast]
-  );
-
-  const declineInvitation = useCallback(
-    (invitationId: string) => {
-      declineInvitationRecord(invitationId);
-      if (currentUser) {
-        refreshInvitations(currentUser);
-      }
-      showToast('Invitation refusée', 'mint');
-    },
-    [currentUser, refreshInvitations, showToast]
-  );
-
-  const cancelOutgoingInvitation = useCallback(
-    (invitationId: string) => {
-      cancelOutgoingInvitationRecord(invitationId);
-      if (currentUser) {
-        setOutgoingInvitations(getOutgoingInvitations(currentUser.id));
-      }
-      showToast('Invitation annulée', 'mint');
     },
     [currentUser, showToast]
   );
 
+  const acceptInvitation = useCallback(
+    async (invitation: CircleInvitation) => {
+      if (!currentUser || !invitation.token) return;
+      const res = await acceptInvitationByTokenRemote(invitation.token);
+      if (!res.ok) {
+        showToast(res.error ?? 'Impossible d’accepter cette invitation.', 'coral');
+        return;
+      }
+
+      await syncFromRemote(currentUser, res.circleId);
+      showToast(`Vous avez rejoint « ${res.circleName ?? invitation.circleName} » !`, 'coral');
+    },
+    [currentUser, showToast, syncFromRemote]
+  );
+
+  const declineInvitation = useCallback(
+    async (invitationId: string) => {
+      const ok = await declineInvitationRemote(invitationId);
+      if (ok && currentUser) {
+        setIncomingInvitations((prev) => prev.filter((i) => i.id !== invitationId));
+        showToast('Invitation refusée', 'mint');
+      }
+    },
+    [currentUser, showToast]
+  );
+
+  const cancelOutgoingInvitation = useCallback(
+    async (invitationId: string) => {
+      const ok = await revokeInvitationRemote(invitationId);
+      if (ok) {
+        setOutgoingInvitations((prev) =>
+          prev.map((i) => (i.id === invitationId ? { ...i, status: 'revoked' } : i))
+        );
+        showToast('Invitation annulée', 'mint');
+      }
+    },
+    [showToast]
+  );
+
   const updateMemberRole = useCallback(
     (memberId: string, role: MemberRole) => {
+      const previous = stateRef.current;
       setState((prev) => ({
         ...prev,
         members: prev.members.map((m) => (m.id === memberId ? { ...m, role } : m)),
       }));
       showToast('Rôle mis à jour', 'mint');
+
+      if (isSupabaseConfigured && previous.circleId) {
+        void updateMemberRoleRemote(previous.circleId, memberId, role).then((res) => {
+          if (!res.ok) {
+            setState(previous);
+            showToast('Seul le propriétaire peut modifier les rôles.', 'coral');
+          }
+        });
+      }
     },
     [showToast]
   );
 
   const removeMember = useCallback(
     (memberId: string) => {
+      const previous = stateRef.current;
       setState((prev) => ({
         ...prev,
         members: prev.members.filter((m) => m.id !== memberId),
       }));
       showToast('Membre retiré du cercle', 'mint');
+
+      if (isSupabaseConfigured && previous.circleId) {
+        void removeMemberRemote(previous.circleId, memberId).then((res) => {
+          if (!res.ok) {
+            setState(previous);
+            showToast('Seul le propriétaire peut retirer un membre.', 'coral');
+          }
+        });
+      }
     },
     [showToast]
   );
@@ -515,10 +698,16 @@ export function useKabakaStore() {
     (circleName: string) => {
       const cleaned = circleName.trim();
       if (!cleaned) return;
+      const previous = stateRef.current;
       setState((prev) => ({ ...prev, circleName: cleaned }));
       void updateProfile({ circleName: cleaned }).then((updatedUser) => {
         if (updatedUser) setCurrentUser(updatedUser);
       });
+      if (isSupabaseConfigured && previous.circleId) {
+        void updateCircleNameRemote(previous.circleId, cleaned).then((res) => {
+          if (!res.ok) setState(previous);
+        });
+      }
       showToast('Nom du foyer enregistré', 'mint');
     },
     [showToast]
@@ -531,11 +720,15 @@ export function useKabakaStore() {
   const clearSpaceData = useCallback(() => {
     if (!currentUser) return;
     resetState(currentUser.id);
-    const fresh = createInitialStateForUser(currentUser);
-    setState(fresh);
-    saveState(fresh, currentUser.id);
-    showToast('Espace vidé et réinitialisé', 'mint');
-  }, [currentUser, showToast]);
+    if (isSupabaseConfigured) {
+      void syncFromRemote(currentUser, stateRef.current.circleId);
+    } else {
+      const fresh = createInitialStateForUser(currentUser);
+      setState(fresh);
+      saveState(fresh, currentUser.id);
+    }
+    showToast('Cache local vidé et resynchronisé', 'mint');
+  }, [currentUser, showToast, syncFromRemote]);
 
   const changePassword = useCallback(
     async (newPassword: string) => {
@@ -562,6 +755,8 @@ export function useKabakaStore() {
 
   return {
     currentUser,
+    currentUserRole,
+    canEditCircle,
     authLoading,
     isPasswordRecovery,
     clearPasswordRecovery: () => setIsPasswordRecovery(false),

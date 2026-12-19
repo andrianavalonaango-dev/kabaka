@@ -37,12 +37,8 @@ export default function App() {
 
   const canEditSelectedRecipe = useMemo(() => {
     if (!selectedRecipe || !currentUser) return false;
-    const activeName = state.activeUser || currentUser.name;
-    if (selectedRecipe.authorName === activeName) return true;
-    const member = state.members.find((m) => m.name === activeName);
-    if (!member) return true;
-    return member.role === 'Propriétaire' || member.role === 'Éditeur';
-  }, [selectedRecipe, currentUser, state.activeUser, state.members]);
+    return store.canEditCircle;
+  }, [selectedRecipe, currentUser, store.canEditCircle]);
 
   const shoppingItems = useMemo(
     () => generateShoppingList(state.plans, state.recipes, state.shoppingChecks),
@@ -122,6 +118,7 @@ export default function App() {
           <PlanningPage
             recipes={state.recipes}
             plans={state.plans}
+            canEdit={store.canEditCircle}
             onOpenRecipe={(r) => setSelectedRecipeId(r.id)}
             onOpenPicker={(day, slot) => setPickerTarget({ day, slot })}
             onRemoveMeal={store.removeMeal}
@@ -132,39 +129,77 @@ export default function App() {
         )}
 
         {activeTab === 'import' && (
-          <ImportPage
-            activeUser={state.activeUser || currentUser.name}
-            onBack={handleGoBack}
-            onAddRecipe={(rec) => {
-              store.addRecipe(rec, null, 'imported');
-              navigate('home');
-            }}
-            onEditDraft={(rec) => {
-              setDraftRecipe(rec);
-              setPreviousTab('import');
-              setActiveTab('add');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
+          store.canEditCircle ? (
+            <ImportPage
+              activeUser={state.activeUser || currentUser.name}
+              onBack={handleGoBack}
+              onAddRecipe={(rec) => {
+                store.addRecipe(rec, null, 'imported');
+                navigate('home');
+              }}
+              onEditDraft={(rec) => {
+                setDraftRecipe(rec);
+                setPreviousTab('import');
+                setActiveTab('add');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          ) : (
+            <div className="px-5 pt-safe pb-28 space-y-4 animate-screen">
+              <div className="bg-white rounded-3xl p-6 shadow-card border border-mint-100 text-center space-y-2 mt-6">
+                <p className="text-base font-extrabold text-ink-900">Mode lecture seule</p>
+                <p className="text-xs text-ink-500">
+                  Votre rôle actuel dans ce cercle est <strong>Lecteur</strong>. Demandez au propriétaire de passer votre rôle en Éditeur pour importer des recettes.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('home')}
+                  className="mt-2 px-4 py-2 rounded-full bg-coral-500 text-white text-xs font-bold"
+                >
+                  Retour à l’accueil
+                </button>
+              </div>
+            </div>
+          )
         )}
 
         {activeTab === 'add' && (
-          <AddRecipePage
-            key={draftRecipe?.id ?? 'new-recipe'}
-            draft={draftRecipe}
-            activeUser={state.activeUser || currentUser.name}
-            onBack={handleGoBack}
-            onSave={(recipeData, schedule) => {
-              store.addRecipe(recipeData, schedule, 'added');
-              setDraftRecipe(null);
-              navigate(schedule ? 'planning' : 'home');
-            }}
-          />
+          store.canEditCircle ? (
+            <AddRecipePage
+              key={draftRecipe?.id ?? 'new-recipe'}
+              draft={draftRecipe}
+              activeUser={state.activeUser || currentUser.name}
+              onBack={handleGoBack}
+              onSave={(recipeData, schedule) => {
+                store.addRecipe(recipeData, schedule, 'added');
+                setDraftRecipe(null);
+                navigate(schedule ? 'planning' : 'home');
+              }}
+            />
+          ) : (
+            <div className="px-5 pt-safe pb-28 space-y-4 animate-screen">
+              <div className="bg-white rounded-3xl p-6 shadow-card border border-mint-100 text-center space-y-2 mt-6">
+                <p className="text-base font-extrabold text-ink-900">Mode lecture seule</p>
+                <p className="text-xs text-ink-500">
+                  Votre rôle actuel dans ce cercle est <strong>Lecteur</strong>. Vous pouvez consulter les recettes et la liste de courses, mais pas en créer.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('home')}
+                  className="mt-2 px-4 py-2 rounded-full bg-coral-500 text-white text-xs font-bold"
+                >
+                  Retour à l’accueil
+                </button>
+              </div>
+            </div>
+          )
         )}
 
         {activeTab === 'profile' && (
           <ProfilePage
             currentUser={currentUser}
+            currentUserRole={store.currentUserRole}
+            canEditCircle={store.canEditCircle}
             circleName={state.circleName}
             inviteCode={state.inviteCode}
             activeUser={state.activeUser || currentUser.name}

@@ -15,6 +15,7 @@ import { RecipeCover } from '../components/RecipeCover';
 interface PlanningPageProps {
   recipes: Recipe[];
   plans: PlannedMeal[];
+  canEdit?: boolean;
   onOpenRecipe: (recipe: Recipe) => void;
   onOpenPicker: (day: DayKey, slot: MealSlot) => void;
   onRemoveMeal: (planId: string) => void;
@@ -26,6 +27,7 @@ interface PlanningPageProps {
 export const PlanningPage: React.FC<PlanningPageProps> = ({
   recipes,
   plans,
+  canEdit = true,
   onOpenRecipe,
   onOpenPicker,
   onRemoveMeal,
@@ -221,40 +223,42 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                             <p className="text-[11px] text-ink-500 truncate">
                               Planifié par {plan.plannedBy} · {total} min
                             </p>
-                            <div className="flex items-center gap-3 mt-1">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenPicker(dayObj.key, slot);
-                                }}
-                                className="text-[10.5px] font-bold text-coral-500 hover:underline"
-                              >
-                                Changer
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMovingPlan(plan);
-                                }}
-                                className="text-[10.5px] font-semibold text-ink-400 hover:text-ink-600 inline-flex items-center gap-0.5"
-                              >
-                                <ArrowRightLeft className="w-2.5 h-2.5" />
-                                Déplacer
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onRemoveMeal(plan.id);
-                                }}
-                                aria-label="Supprimer du créneau"
-                                className="text-[10.5px] font-semibold text-ink-400 hover:text-red-500 inline-flex items-center gap-0.5"
-                              >
-                                <Trash2 className="w-2.5 h-2.5" />
-                              </button>
-                            </div>
+                            {canEdit && (
+                              <div className="flex items-center gap-3 mt-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenPicker(dayObj.key, slot);
+                                  }}
+                                  className="text-[10.5px] font-bold text-coral-500 hover:underline"
+                                >
+                                  Changer
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setMovingPlan(plan);
+                                  }}
+                                  className="text-[10.5px] font-semibold text-ink-400 hover:text-ink-600 inline-flex items-center gap-0.5"
+                                >
+                                  <ArrowRightLeft className="w-2.5 h-2.5" />
+                                  Déplacer
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onRemoveMeal(plan.id);
+                                  }}
+                                  aria-label="Supprimer du créneau"
+                                  className="text-[10.5px] font-semibold text-ink-400 hover:text-red-500 inline-flex items-center gap-0.5"
+                                >
+                                  <Trash2 className="w-2.5 h-2.5" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                           <span className="text-[11.5px] font-semibold text-ink-500 capitalize pr-1 shrink-0">
                             {slot}
@@ -267,7 +271,9 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                       <button
                         key={slot}
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => {
+                          if (!canEdit) return;
                           if (movingPlan) {
                             onMoveMeal(movingPlan.id, dayObj.key, slot);
                             setMovingPlan(null);
@@ -276,14 +282,20 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                           }
                         }}
                         className={`w-full rounded-2xl border border-dashed p-3 flex items-center justify-between text-left transition-colors ${
-                          movingPlan
+                          !canEdit
+                            ? 'border-gray-200 bg-white/50 opacity-70 cursor-default'
+                            : movingPlan
                             ? 'border-coral-500 bg-coral-100/70'
                             : 'border-coral-300/80 bg-white/75 hover:bg-white'
                         }`}
                       >
                         <span className="text-[13px] font-semibold text-coral-600 flex items-center gap-1.5">
-                          <Plus className="w-4 h-4" />
-                          {movingPlan ? 'Déposer ici' : 'Ajouter un plat'}
+                          {canEdit && <Plus className="w-4 h-4" />}
+                          {!canEdit
+                            ? 'Aucun repas'
+                            : movingPlan
+                            ? 'Déposer ici'
+                            : 'Ajouter un plat'}
                         </span>
                         <span className="text-[11.5px] font-semibold text-ink-500 capitalize">
                           {slot}
@@ -366,7 +378,9 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                     <button
                       key={slot}
                       type="button"
+                      disabled={!canEdit}
                       onClick={() => {
+                        if (!canEdit) return;
                         if (movingPlan) {
                           onMoveMeal(movingPlan.id, dayObj.key, slot);
                           setMovingPlan(null);
@@ -375,13 +389,15 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                         }
                       }}
                       className={`rounded-2xl border border-dashed px-3 py-3.5 flex items-center justify-between text-left transition-colors ${
-                        movingPlan
+                        !canEdit
+                          ? 'border-gray-200 bg-white/40 opacity-65 cursor-default'
+                          : movingPlan
                           ? 'border-coral-400 bg-coral-50'
                           : 'border-mint-200 bg-white/60 hover:bg-white'
                       }`}
                     >
                       <span className="text-[12px] font-medium text-ink-400">
-                        {movingPlan ? 'Déposer ici' : 'Ajouter...'}
+                        {!canEdit ? 'Libre' : movingPlan ? 'Déposer ici' : 'Ajouter...'}
                       </span>
                       <span className="text-[10px] font-bold text-ink-400 capitalize shrink-0 ml-1">
                         {slot}

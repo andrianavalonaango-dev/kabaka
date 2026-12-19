@@ -71,6 +71,8 @@ export interface CircleMember {
 
 export interface CircleInvitation {
   id: string;
+  token?: string;
+  circleId?: string;
   inviteCode: string;
   circleName: string;
   senderId: string;
@@ -79,7 +81,7 @@ export interface CircleInvitation {
   recipientName: string;
   recipientEmail: string;
   role: Exclude<MemberRole, 'Propriétaire'>;
-  status: 'pending' | 'accepted' | 'declined';
+  status: 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired';
   createdAt: string;
 }
 
@@ -103,6 +105,7 @@ export interface ShoppingItem {
 }
 
 export interface KabakaState {
+  circleId?: string;
   recipes: Recipe[];
   plans: PlannedMeal[];
   members: CircleMember[];

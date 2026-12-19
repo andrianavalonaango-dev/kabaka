@@ -34,6 +34,8 @@ import { InstallPromptBanner } from '../components/InstallPrompt';
 
 interface ProfilePageProps {
   currentUser: UserAccount;
+  currentUserRole?: MemberRole;
+  canEditCircle?: boolean;
   circleName: string;
   inviteCode: string;
   activeUser: string;
@@ -42,10 +44,10 @@ interface ProfilePageProps {
   recipes: Recipe[];
   incomingInvitations: CircleInvitation[];
   outgoingInvitations: CircleInvitation[];
-  onInviteMember: (name: string, email: string, role: MemberRole) => void;
-  onAcceptInvitation: (invitationId: string) => void;
-  onDeclineInvitation: (invitationId: string) => void;
-  onCancelOutgoingInvitation: (invitationId: string) => void;
+  onInviteMember: (name: string, email: string, role: MemberRole) => Promise<void> | void;
+  onAcceptInvitation: (invitation: CircleInvitation) => Promise<void> | void;
+  onDeclineInvitation: (invitationId: string) => Promise<void> | void;
+  onCancelOutgoingInvitation: (invitationId: string) => Promise<void> | void;
   onUpdateMemberRole: (memberId: string, role: MemberRole) => void;
   onRemoveMember: (memberId: string) => void;
   onUpdateCircleName: (name: string) => void;
@@ -60,6 +62,8 @@ interface ProfilePageProps {
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   currentUser,
+  currentUserRole = 'Propriétaire',
+  canEditCircle = true,
   circleName,
   inviteCode,
   activeUser,
@@ -138,14 +142,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {currentUser.email}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowInviteForm((v) => !v)}
-          className="px-3.5 py-2 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-[12px] font-bold flex items-center gap-1.5 shadow-coral transition-colors"
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          Inviter
-        </button>
+        {canEditCircle && (
+          <button
+            type="button"
+            onClick={() => setShowInviteForm((v) => !v)}
+            className="px-3.5 py-2 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-[12px] font-bold flex items-center gap-1.5 shadow-coral transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            Inviter
+          </button>
+        )}
       </header>
 
       <InstallPromptBanner />
@@ -337,7 +343,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onAcceptInvitation(inv.id)}
+                          onClick={() => void onAcceptInvitation(inv)}
                           className="h-9 rounded-xl bg-coral-500 hover:bg-coral-600 text-white text-[12px] font-bold shadow-sm transition-colors"
                         >
                           Accepter
@@ -368,15 +374,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       ? 'Acceptée'
                       : inv.status === 'declined'
                       ? 'Refusée'
+                      : inv.status === 'revoked'
+                      ? 'Annulée'
+                      : inv.status === 'expired'
+                      ? 'Expirée'
                       : 'En attente';
                   const statusClass =
                     inv.status === 'accepted'
                       ? 'bg-pastel-mint text-pastel-mint-text'
-                      : inv.status === 'declined'
+                      : inv.status === 'declined' || inv.status === 'revoked' || inv.status === 'expired'
                       ? 'bg-red-50 text-red-500'
                       : 'bg-amber-50 text-amber-700';
                   return (
-                    <div key={inv.id} className="py-2 flex items-center gap-2.5">
+                    <div key={inv.id} className="py-2 flex items-center gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="text-[13px] font-bold text-ink-900 truncate">
                           {inv.recipientName}{' '}
@@ -389,10 +399,29 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold shrink-0 ${statusClass}`}>
                         {statusLabel}
                       </span>
-                      {inv.status === 'pending' && (
+                      {inv.status === 'pending' && inv.token && (
                         <button
                           type="button"
-                          onClick={() => onCancelOutgoingInvitation(inv.id)}
+                          onClick={async () => {
+                            const url = buildInviteLink(inv.token!, inv.circleName, currentUser.name);
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              onNotify('Lien d’invitation personnel copié !', 'mint');
+                            } catch {
+                              onNotify('Copie impossible automatiquement', 'coral');
+                            }
+                          }}
+                          title="Copier le lien d’invitation"
+                          aria-label={`Copier le lien de ${inv.recipientName}`}
+                          className="p-1 text-mint-600 hover:text-coral-500 shrink-0"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {inv.status === 'pending' && canEditCircle && (
+                        <button
+                          type="button"
+                          onClick={() => void onCancelOutgoingInvitation(inv.id)}
                           aria-label={`Annuler l’invitation de ${inv.recipientName}`}
                           className="p-1 text-ink-300 hover:text-red-500 shrink-0"
                         >
@@ -447,7 +476,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     <Shield className="w-3 h-3" />
                     Admin
                   </span>
-                ) : (
+                ) : currentUserRole === 'Propriétaire' ? (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <select
                       aria-label={`Rôle de ${member.name}`}
@@ -469,6 +498,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full bg-mint-50 text-ink-600 text-[10.5px] font-bold shrink-0">
+                    {member.role}
+                  </span>
                 )}
               </div>
             );

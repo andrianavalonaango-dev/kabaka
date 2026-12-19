@@ -395,24 +395,31 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
         {/* Bottom sticky actions */}
         <div className="px-5 py-4 bg-white border-t border-mint-100 flex items-center gap-2.5 shrink-0 pb-safe">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                onDelete(recipe.id);
+                onClose();
+              }}
+              aria-label="Supprimer la recette"
+              className="w-12 h-12 rounded-2xl border border-gray-200 text-ink-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50 flex items-center justify-center transition-colors shrink-0"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => {
-              onDelete(recipe.id);
-              onClose();
-            }}
-            aria-label="Supprimer la recette"
-            className="w-12 h-12 rounded-2xl border border-gray-200 text-ink-400 hover:text-red-500 hover:border-red-200 hover:bg-red-50 flex items-center justify-center transition-colors shrink-0"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
+            disabled={!canEdit}
             onClick={() => setShowPlanner((v) => !v)}
-            className="flex-1 h-12 rounded-2xl bg-coral-500 hover:bg-coral-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-coral transition-colors"
+            className="flex-1 h-12 rounded-2xl bg-coral-500 hover:bg-coral-600 disabled:bg-gray-200 disabled:text-ink-400 disabled:shadow-none text-white font-bold text-sm flex items-center justify-center gap-2 shadow-coral transition-colors"
           >
             <CalendarPlus className="w-4 h-4" />
-            {showPlanner ? 'Masquer le planning' : 'Planifier cette recette'}
+            {!canEdit
+              ? 'Lecture seule (Lecteur)'
+              : showPlanner
+              ? 'Masquer le planning'
+              : 'Planifier cette recette'}
           </button>
         </div>
           </>

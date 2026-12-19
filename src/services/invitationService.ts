@@ -1,213 +1,209 @@
-import { CircleInvitation, CircleMember, MemberRole, UserAccount } from '../types';
-import { createId } from './recipeService';
-import { buildActivity, buildMember } from './circleService';
-import { loadState, saveState } from './storageService';
+import { CircleInvitation, MemberRole, UserAccount } from '../types';
+import { isSupabaseConfigured, supabase } from './supabaseClient';
+import { mapDbRoleToUi, mapUiRoleToDb } from './supabaseDataService';
 
-const INVITATIONS_KEY = 'kabaka_invitations_v1';
-const PENDING_LINK_INVITE_KEY = 'kabaka_pending_link_invite_v1';
+const PENDING_INVITE_TOKEN_KEY = 'kabaka_pending_invite_token_v1';
 
-function readAllInvitations(): CircleInvitation[] {
-  try {
-    const raw = localStorage.getItem(INVITATIONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeAllInvitations(list: CircleInvitation[]): void {
-  try {
-    localStorage.setItem(INVITATIONS_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-export function captureInviteFromUrl(): void {
-  if (typeof window === 'undefined') return;
+export function captureInviteFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
   try {
     const params = new URLSearchParams(window.location.search);
-    const code = params.get('invite')?.trim();
-    if (!code) return;
-    const payload = {
-      inviteCode: code,
-      circleName: params.get('circle')?.trim() || 'Cercle Kabaka',
-      senderName: params.get('from')?.trim() || 'Un proche',
-    };
-    localStorage.setItem(PENDING_LINK_INVITE_KEY, JSON.stringify(payload));
+    const token = (params.get('invite') || params.get('token') || '').trim();
+    if (!token) return null;
+    localStorage.setItem(PENDING_INVITE_TOKEN_KEY, token);
+    return token;
   } catch {
-    // ignore
+    return null;
   }
 }
 
-export function consumeUrlInviteForUser(user: UserAccount): void {
+export function getPendingInviteToken(): string | null {
   try {
-    const raw = localStorage.getItem(PENDING_LINK_INVITE_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw) as {
-      inviteCode: string;
-      circleName: string;
-      senderName: string;
-    };
-    localStorage.removeItem(PENDING_LINK_INVITE_KEY);
-    if (!data.inviteCode) return;
+    return localStorage.getItem(PENDING_INVITE_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
 
-    const all = readAllInvitations();
-    const alreadyExists = all.some(
-      (inv) =>
-        inv.inviteCode === data.inviteCode &&
-        inv.recipientEmail.toLowerCase() === user.email.toLowerCase()
-    );
-    if (alreadyExists) return;
-
-    const inv: CircleInvitation = {
-      id: createId('inv'),
-      inviteCode: data.inviteCode,
-      circleName: data.circleName,
-      senderId: 'external-link',
-      senderName: data.senderName,
-      senderEmail: '',
-      recipientName: user.name,
-      recipientEmail: user.email.toLowerCase(),
-      role: 'Éditeur',
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-    writeAllInvitations([inv, ...all]);
+export function clearPendingInviteToken(): void {
+  try {
+    localStorage.removeItem(PENDING_INVITE_TOKEN_KEY);
+    if (typeof window !== 'undefined' && window.location.search.includes('invite=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('invite');
+      url.searchParams.delete('token');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
   } catch {
     // ignore
   }
 }
 
-export function createInvitationRecord(input: {
-  inviteCode: string;
-  circleName: string;
+function mapDbInvitation(row: Record<string, unknown>): CircleInvitation {
+  const circleObj = row.circles as { name?: string; invite_code?: string } | null | undefined;
+  return {
+    id: String(row.id),
+    token: typeof row.token === 'string' ? row.token : undefined,
+    circleId: typeof row.circle_id === 'string' ? row.circle_id : undefined,
+    inviteCode: circleObj?.invite_code ?? '',
+    circleName: circleObj?.name ?? 'Cercle Kabaka',
+    senderId: String(row.sender_id ?? ''),
+    senderName: String(row.sender_name ?? 'Un proche'),
+    senderEmail: '',
+    recipientName: String(row.recipient_name ?? ''),
+    recipientEmail: String(row.recipient_email ?? ''),
+    role: mapDbRoleToUi(String(row.role ?? 'editor')) === 'Lecteur' ? 'Lecteur' : 'Éditeur',
+    status: (row.status as CircleInvitation['status']) || 'pending',
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+export async function createInvitationRemote(input: {
+  circleId: string;
   sender: UserAccount;
   recipientName: string;
   recipientEmail: string;
   role: Exclude<MemberRole, 'Propriétaire'>;
-}): CircleInvitation {
-  const email = input.recipientEmail.trim().toLowerCase();
-  const all = readAllInvitations();
+}): Promise<{ invitation?: CircleInvitation; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: 'Supabase non configuré.' };
+  }
 
-  const existingIdx = all.findIndex(
-    (inv) =>
-      inv.senderId === input.sender.id &&
-      inv.recipientEmail.toLowerCase() === email &&
-      inv.status === 'pending'
-  );
+  const dbRole = mapUiRoleToDb(input.role) === 'viewer' ? 'viewer' : 'editor';
+  const recipientEmail = input.recipientEmail.trim().toLowerCase();
 
-  const record: CircleInvitation = {
-    id: existingIdx >= 0 ? all[existingIdx].id : createId('inv'),
-    inviteCode: input.inviteCode,
-    circleName: input.circleName,
-    senderId: input.sender.id,
-    senderName: input.sender.name,
-    senderEmail: input.sender.email,
-    recipientName: input.recipientName.trim(),
-    recipientEmail: email,
-    role: input.role,
-    status: 'pending',
-    createdAt: new Date().toISOString(),
+  const { data, error } = await supabase
+    .from('circle_invitations')
+    .insert({
+      circle_id: input.circleId,
+      sender_id: input.sender.id,
+      sender_name: input.sender.name,
+      recipient_name: input.recipientName.trim(),
+      recipient_email: recipientEmail,
+      role: dbRole,
+      status: 'pending',
+    })
+    .select('*, circles(name, invite_code)')
+    .single();
+
+  if (error || !data) {
+    return { error: error?.message ?? 'Impossible d’envoyer l’invitation.' };
+  }
+
+  return { invitation: mapDbInvitation(data as Record<string, unknown>) };
+}
+
+export async function fetchIncomingInvitationsRemote(
+  userEmail: string
+): Promise<CircleInvitation[]> {
+  if (!isSupabaseConfigured || !supabase || !userEmail) return [];
+
+  const { data, error } = await supabase
+    .from('circle_invitations')
+    .select('*, circles(name, invite_code)')
+    .ilike('recipient_email', userEmail.trim().toLowerCase())
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return [];
+  return data.map((row) => mapDbInvitation(row as Record<string, unknown>));
+}
+
+export async function fetchOutgoingInvitationsRemote(
+  circleId: string
+): Promise<CircleInvitation[]> {
+  if (!isSupabaseConfigured || !supabase || !circleId) return [];
+
+  const { data, error } = await supabase
+    .from('circle_invitations')
+    .select('*, circles(name, invite_code)')
+    .eq('circle_id', circleId)
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return [];
+  return data.map((row) => mapDbInvitation(row as Record<string, unknown>));
+}
+
+export async function acceptInvitationByTokenRemote(token: string): Promise<{
+  ok: boolean;
+  circleId?: string;
+  circleName?: string;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Supabase non configuré.' };
+  }
+
+  const { data, error } = await supabase.rpc('accept_circle_invitation', {
+    p_token: token.trim(),
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  const res = (data ?? {}) as {
+    ok?: boolean;
+    circle_id?: string;
+    circle_name?: string;
+    error?: string;
   };
 
-  if (existingIdx >= 0) {
-    all[existingIdx] = record;
-    writeAllInvitations(all);
-  } else {
-    writeAllInvitations([record, ...all]);
+  if (!res.ok) {
+    const errMap: Record<string, string> = {
+      not_authenticated: 'Connectez-vous pour accepter cette invitation.',
+      invitation_not_found: 'Invitation introuvable ou déjà utilisée.',
+      invitation_expired: 'Cette invitation a expiré.',
+      email_mismatch: 'Cette invitation est destinée à une autre adresse email.',
+      circle_not_found: 'Ce cercle n’existe plus.',
+    };
+    return {
+      ok: false,
+      error: (res.error && errMap[res.error]) || 'Impossible d’accepter cette invitation.',
+    };
   }
 
-  return record;
+  return {
+    ok: true,
+    circleId: res.circle_id,
+    circleName: res.circle_name,
+  };
 }
 
-export function getIncomingInvitations(userEmail: string): CircleInvitation[] {
-  const email = userEmail.trim().toLowerCase();
-  if (!email) return [];
-  return readAllInvitations().filter(
-    (inv) => inv.recipientEmail.toLowerCase() === email
-  );
+export async function declineInvitationRemote(invitationId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false;
+  const { error } = await supabase
+    .from('circle_invitations')
+    .update({ status: 'declined', responded_at: new Date().toISOString() })
+    .eq('id', invitationId);
+  return !error;
 }
 
-export function getOutgoingInvitations(senderId: string): CircleInvitation[] {
-  if (!senderId) return [];
-  return readAllInvitations().filter((inv) => inv.senderId === senderId);
+export async function revokeInvitationRemote(invitationId: string): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false;
+  const { error } = await supabase
+    .from('circle_invitations')
+    .update({ status: 'revoked', responded_at: new Date().toISOString() })
+    .eq('id', invitationId);
+  return !error;
 }
 
-export function acceptInvitationRecord(
-  invitationId: string,
-  recipient: UserAccount
-): { invitation?: CircleInvitation; senderMembers?: CircleMember[] } {
-  const all = readAllInvitations();
-  const idx = all.findIndex((inv) => inv.id === invitationId);
-  if (idx === -1) return {};
+export function subscribeInvitationsRealtime(
+  userId: string,
+  onSync: () => void
+): () => void {
+  if (!isSupabaseConfigured || !supabase) return () => {};
 
-  const updated: CircleInvitation = { ...all[idx], status: 'accepted' };
-  all[idx] = updated;
-  writeAllInvitations(all);
+  const channel = supabase
+    .channel(`kabaka-invites-${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'circle_invitations' },
+      onSync
+    )
+    .subscribe();
 
-  // Sync sender's circle state if stored on the same browser
-  let senderMembers: CircleMember[] | undefined;
-  if (updated.senderId && updated.senderId !== 'external-link') {
-    const senderState = loadState(updated.senderId);
-    if (senderState.members.length > 0) {
-      const emailLower = recipient.email.toLowerCase();
-      const exists = senderState.members.some(
-        (m) => m.email.toLowerCase() === emailLower
-      );
-      const nextMembers = exists
-        ? senderState.members.map((m) =>
-            m.email.toLowerCase() === emailLower
-              ? { ...m, name: recipient.name, status: 'Actif' as const }
-              : m
-          )
-        : [
-            ...senderState.members,
-            {
-              ...buildMember(
-                recipient.name,
-                recipient.email,
-                updated.role,
-                senderState.members.length
-              ),
-              status: 'Actif' as const,
-            },
-          ];
-
-      const activity = buildActivity(
-        recipient.name,
-        'joined',
-        `a accepté l’invitation et rejoint ${updated.circleName}`
-      );
-      saveState(
-        {
-          ...senderState,
-          members: nextMembers,
-          activities: [activity, ...senderState.activities].slice(0, 30),
-        },
-        updated.senderId
-      );
-      senderMembers = nextMembers;
-    }
-  }
-
-  return { invitation: updated, senderMembers };
-}
-
-export function declineInvitationRecord(invitationId: string): CircleInvitation | null {
-  const all = readAllInvitations();
-  const idx = all.findIndex((inv) => inv.id === invitationId);
-  if (idx === -1) return null;
-
-  const updated: CircleInvitation = { ...all[idx], status: 'declined' };
-  all[idx] = updated;
-  writeAllInvitations(all);
-  return updated;
-}
-
-export function cancelOutgoingInvitationRecord(invitationId: string): void {
-  const all = readAllInvitations();
-  writeAllInvitations(all.filter((inv) => inv.id !== invitationId));
+  return () => {
+    void supabase?.removeChannel(channel);
+  };
 }

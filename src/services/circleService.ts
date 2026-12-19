@@ -46,12 +46,12 @@ export function buildActivity(
 }
 
 export function buildInviteLink(
-  inviteCode: string,
+  tokenOrCode: string,
   circleName?: string,
   senderName?: string
 ): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kabaka.app';
-  const params = new URLSearchParams({ invite: inviteCode });
+  const params = new URLSearchParams({ invite: tokenOrCode });
   if (circleName) params.set('circle', circleName);
   if (senderName) params.set('from', senderName);
   return `${origin}/?${params.toString()}`;
