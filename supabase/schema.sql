@@ -506,4 +506,14 @@ begin
 end;
 $$;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.circles to authenticated;
+grant select, insert, update, delete on table public.circle_members to authenticated;
+grant select, insert, update, delete on table public.recipes to authenticated;
+grant select, insert, update, delete on table public.meal_plans to authenticated;
+grant select, insert, update on table public.circle_invitations to authenticated;
+grant select, insert on table public.activities to authenticated;
+grant execute on function public.is_circle_member(uuid, uuid) to authenticated;
+grant execute on function public.has_circle_role(uuid, public.circle_role[], uuid) to authenticated;
 grant execute on function public.accept_circle_invitation(text) to authenticated;
