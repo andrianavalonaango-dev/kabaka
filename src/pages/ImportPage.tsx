@@ -201,7 +201,7 @@ export const ImportPage: React.FC<ImportPageProps> = ({
               Importer via un lien web
             </h2>
             <p className="text-[11px] text-ink-500">
-              Collez l’URL d’un site culinaire pour extraire la recette
+              Sites de recettes (Marmiton, 750g, blogs…) ou liens Pinterest (pin.it)
             </p>
           </div>
         </div>
@@ -493,6 +493,12 @@ export const ImportPage: React.FC<ImportPageProps> = ({
                   </div>
                 </div>
               </div>
+
+              {detectedRecipe.description && importResult.mode !== 'slug' && (
+                <p className="text-[12px] text-ink-600 leading-relaxed line-clamp-3 bg-mint-50/70 rounded-2xl px-3 py-2">
+                  {detectedRecipe.description}
+                </p>
+              )}
 
               {detectedRecipe.sourceUrl && (
                 <a
