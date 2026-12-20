@@ -132,6 +132,7 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
   const [confirmedDish, setConfirmedDish] = useState<MealIdea | null>(null);
   const [confirmedMessage, setConfirmedMessage] = useState('');
   const [addFormOpen, setAddFormOpen] = useState(false);
+  const [dishPage, setDishPage] = useState(1);
   const [dishName, setDishName] = useState('');
   const [dishDescription, setDishDescription] = useState('');
   const [bulkText, setBulkText] = useState('');
@@ -139,6 +140,10 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
   const [storageError, setStorageError] = useState<string | null>(null);
 
   const dishes = offlineMode ? offlineDishes : mealIdeas;
+  const dishPageCount = Math.max(1, Math.ceil(dishes.length / 4));
+  const visibleDishes = dishes.slice((dishPage - 1) * 4, dishPage * 4);
+  const firstVisibleDish = dishes.length === 0 ? 0 : (dishPage - 1) * 4 + 1;
+  const lastVisibleDish = Math.min(dishPage * 4, dishes.length);
   const selectedDish = useMemo(
     () => dishes.find((dish) => dish.id === selectedId) ?? null,
     [dishes, selectedId]
@@ -159,7 +164,12 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
     setExcludedIds(readExcludedIds(exclusionStorageKey));
     setSelectedId(null);
     setConfirmedDish(null);
+    setDishPage(1);
   }, [dishesCacheKey, exclusionStorageKey]);
+
+  useEffect(() => {
+    setDishPage(1);
+  }, [dishes]);
 
   useEffect(() => {
     if (offlineMode) {
@@ -406,7 +416,7 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
         </div>
         {dishes.length > 0 ? (
           <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
-            {dishes.map((dish) => (
+            {visibleDishes.map((dish) => (
               <article key={dish.id} className="relative w-[138px] shrink-0 overflow-hidden rounded-2xl border border-[#F5DFCC]/80 bg-white shadow-sm">
                 <button type="button" onClick={() => { setSelectedId(dish.id); setConfirmedDish(null); }} className="flex w-full flex-col items-start p-3 text-left">
                   <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF2E6] text-xl" aria-hidden="true">{dish.emoji || getDishEmoji(dish.name)}</span>
@@ -422,6 +432,43 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
             <UtensilsCrossed className="mx-auto h-5 w-5 text-[#8E0E0E]" />
             <p className="mt-2 text-[12px] font-bold text-[#1F1815]">Aucun plat dans la liste</p>
             <p className="mt-1 text-[11px] text-[#7A6F6A]">Ajoutez le premier plat du cercle pour commencer.</p>
+          </div>
+        )}
+        {dishes.length > 4 && (
+          <div className="space-y-1.5 pt-1">
+            <nav aria-label="Pagination des plats" className="flex items-center justify-center gap-1">
+              <button
+                type="button"
+                disabled={dishPage === 1}
+                onClick={() => setDishPage((page) => Math.max(1, page - 1))}
+                className="rounded-full px-2.5 py-1.5 text-[10.5px] font-semibold text-[#7A6F6A] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                &lt; Précédent
+              </button>
+              {Array.from({ length: dishPageCount }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  aria-current={page === dishPage ? 'page' : undefined}
+                  aria-label={`Page ${page}`}
+                  onClick={() => setDishPage(page)}
+                  className={`flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-[10.5px] font-bold ${page === dishPage ? 'bg-[#8E0E0E] text-white' : 'text-[#7A6F6A]'}`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={dishPage === dishPageCount}
+                onClick={() => setDishPage((page) => Math.min(dishPageCount, page + 1))}
+                className="rounded-full px-2.5 py-1.5 text-[10.5px] font-semibold text-[#7A6F6A] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Suivant &gt;
+              </button>
+            </nav>
+            <p className="text-center text-[10px] text-[#7A6F6A]">
+              Affichage {firstVisibleDish}–{lastVisibleDish} sur {dishes.length} plats
+            </p>
           </div>
         )}
       </section>

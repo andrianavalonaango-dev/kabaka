@@ -21,8 +21,12 @@ export default function App() {
   const { state, currentUser } = store;
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('kabaka_pref_theme');
-    document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
+    document.documentElement.removeAttribute('data-theme');
+    try {
+      localStorage.removeItem('kabaka_pref_theme');
+    } catch {
+      // Ignore unavailable local storage.
+    }
   }, []);
 
   const [activeTab, setActiveTab] = useState<TabRoute>('home');

@@ -18,7 +18,6 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Bell,
-  Moon,
   Info,
   Lock,
   Eye,
@@ -117,11 +116,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       return {
         mealReminders: localStorage.getItem('kabaka_pref_mealReminders') !== 'false',
         circleActivity: localStorage.getItem('kabaka_pref_circleActivity') !== 'false',
-        theme: localStorage.getItem('kabaka_pref_theme') === 'dark' ? 'dark' : 'light',
         diet: localStorage.getItem('kabaka_pref_diet') || 'Aucun',
       };
     } catch {
-      return { mealReminders: true, circleActivity: true, theme: 'light', diet: 'Aucun' };
+      return { mealReminders: true, circleActivity: true, diet: 'Aucun' };
     }
   });
   const [showInviteForm, setShowInviteForm] = useState(false);
@@ -150,15 +148,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     incomingInvitations.filter((invitation) => invitation.status === 'pending').length +
     outgoingInvitations.filter((invitation) => invitation.status === 'pending').length;
 
-  React.useEffect(() => {
-    document.documentElement.dataset.theme = preferences.theme === 'dark' ? 'dark' : 'light';
-  }, [preferences.theme]);
-
   const persistPreference = (key: string, value: string | boolean) => {
     setPreferences((previous) => ({ ...previous, [key]: value }));
-    if (key === 'theme') {
-      document.documentElement.dataset.theme = value === 'dark' ? 'dark' : 'light';
-    }
     try {
       localStorage.setItem(`kabaka_pref_${key}`, String(value));
     } catch {
@@ -852,7 +843,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
         <section className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-4 shadow-card space-y-4">
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink-900"><SlidersHorizontal className="h-4 w-4 text-[#8E0E0E]" />Préférences</h2>
-          <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink-700"><span className="flex items-center gap-2"><Moon className="h-4 w-4 text-[#8E0E0E]" />Thème</span><select value={String(preferences.theme)} onChange={(event) => persistPreference('theme', event.target.value)} className="rounded-xl border border-[#F5DFCC] bg-[#FAF6F0] px-2.5 py-2 text-xs"><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
           <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink-700"><span>Régime par défaut</span><select value={String(preferences.diet)} onChange={(event) => persistPreference('diet', event.target.value)} className="max-w-[170px] rounded-xl border border-[#F5DFCC] bg-[#FAF6F0] px-2.5 py-2 text-xs"><option>Aucun</option><option>Végétarien</option><option>Végétalien</option><option>Sans gluten</option><option>Sans lactose</option></select></label>
         </section>
 
