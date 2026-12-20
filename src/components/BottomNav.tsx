@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BookPlus, Home, ImagePlus, LayoutGrid, Plus, Sparkles, User, X } from 'lucide-react';
 import { TabRoute } from '../types';
 
@@ -66,14 +67,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   const leftItems = navItems.slice(0, 2);
   const rightItems = navItems.slice(2);
-
-  return (
-    <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none flex justify-center px-3 pb-safe">
-      <>
-      {addMenuOpen && (
+  const addMenu = addMenuOpen && typeof document !== 'undefined'
+    ? createPortal(
         <>
-          <button type="button" aria-label="Fermer le menu" onClick={() => setAddMenuOpen(false)} className="pointer-events-auto fixed inset-0 bg-black/20" />
-          <div className="pointer-events-auto fixed bottom-[84px] left-1/2 z-50 w-[min(390px,calc(100vw-32px))] -translate-x-1/2 rounded-[24px] border border-[#F5DFCC] bg-white p-3 shadow-nav animate-pop">
+          <button type="button" aria-label="Fermer le menu" onClick={() => setAddMenuOpen(false)} className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
+          <div role="dialog" aria-modal="true" aria-label="Ajouter au carnet" className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 z-50 max-h-[calc(100dvh-8rem)] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 overflow-y-auto rounded-[24px] border border-[#F5DFCC] bg-white p-3 shadow-nav md:bottom-auto md:top-1/2 md:-translate-y-1/2">
             <div className="mb-2 flex items-center justify-between px-1">
               <p className="text-sm font-extrabold text-[#1F1815]">Ajouter au carnet</p>
               <button type="button" onClick={() => setAddMenuOpen(false)} aria-label="Fermer" className="rounded-full p-1.5 text-[#8C837E] hover:bg-[#FFF2E6]"><X className="h-4 w-4" /></button>
@@ -87,8 +85,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               <span><span className="block text-sm font-bold text-[#1F1815]">Importer (lien / photo)</span><span className="text-xs text-[#8C837E]">Extraire une recette existante</span></span>
             </button>
           </div>
-        </>
-      )}
+        </>,
+        document.body
+      )
+    : null;
+
+  return (
+    <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none flex justify-center px-3 pb-safe">
+      {addMenu}
       <nav
         aria-label="Navigation principale"
         className="pointer-events-auto relative grid h-[66px] w-full max-w-[440px] grid-cols-5 items-center rounded-[28px] border border-[#F5DFCC]/60 bg-white/95 px-2 shadow-nav backdrop-blur-md"
@@ -155,7 +159,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             );
           })}
       </nav>
-      </>
     </div>
   );
 };

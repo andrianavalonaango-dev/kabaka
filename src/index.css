@@ -195,3 +195,12 @@
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite ease-in-out;
 }
+
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: 16px !important;
+  }
+}
