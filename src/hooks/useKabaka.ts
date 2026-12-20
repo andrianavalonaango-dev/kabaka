@@ -56,6 +56,7 @@ import {
   subscribeCircleRealtime,
   updateCircleNameRemote,
   updateMemberRoleRemote,
+  updateMealIdea as updateMealIdeaRemote,
   updateRecipeRemote,
   upsertMealPlanRemote,
 } from '../services/supabaseDataService';
@@ -211,6 +212,34 @@ export function useKabakaStore() {
       } catch (error) {
         console.error('[Kabaka] Erreur de suppression du plat :', error);
         const message = 'Impossible de supprimer ce plat. Vérifiez votre connexion.';
+        setMealIdeasError(message);
+        return { ok: false, error: message };
+      } finally {
+        setMealIdeasSaving(false);
+      }
+    },
+    [currentUser, isOnline]
+  );
+
+  const updateCircleMealIdea = useCallback(
+    async (circleId: string, ideaId: string, patch: MealIdeaInput): Promise<{ ok: boolean; error?: string }> => {
+      if (!currentUser || !isSupabaseConfigured || !isOnline || stateRef.current.circleId !== circleId) {
+        return { ok: false, error: 'Le cercle actif a changé ou la connexion est indisponible.' };
+      }
+      setMealIdeasSaving(true);
+      setMealIdeasError(null);
+      try {
+        const result = await updateMealIdeaRemote(circleId, ideaId, patch);
+        if (!result.idea) {
+          const error = result.error ?? 'Impossible de modifier ce plat.';
+          setMealIdeasError(error);
+          return { ok: false, error };
+        }
+        setMealIdeas((previous) => previous.map((idea) => idea.id === ideaId ? result.idea! : idea));
+        return { ok: true };
+      } catch (error) {
+        console.error('[Kabaka] Erreur de modification du plat :', error);
+        const message = 'Impossible de modifier ce plat. Vérifiez votre connexion.';
         setMealIdeasError(message);
         return { ok: false, error: message };
       } finally {
@@ -1077,6 +1106,7 @@ export function useKabakaStore() {
     refreshMealIdeas,
     addCircleMealIdea,
     addCircleMealIdeasBulk,
+    updateCircleMealIdea,
     removeCircleMealIdea,
     restoreCircleMealIdeas,
     toast,

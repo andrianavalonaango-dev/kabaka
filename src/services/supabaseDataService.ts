@@ -471,6 +471,35 @@ export async function addMealIdea(
   return { idea: mapDbMealIdea(data as Record<string, unknown>) };
 }
 
+export async function updateMealIdea(
+  circleId: string,
+  ideaId: string,
+  patch: MealIdeaInput
+): Promise<{ idea: MealIdea | null; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { idea: null, error: 'Supabase non configuré.' };
+  }
+  const name = patch.name.trim();
+  if (!name) return { idea: null, error: 'Le nom du plat est obligatoire.' };
+  const { data, error } = await supabase
+    .from('meal_ideas')
+    .update({
+      name,
+      description: patch.description?.trim() || null,
+      emoji: patch.emoji?.trim() || '🍽️',
+    })
+    .eq('circle_id', circleId)
+    .eq('id', ideaId)
+    .select('id, name, description, emoji, created_at')
+    .maybeSingle();
+  if (error) {
+    console.error('[Kabaka] Erreur de modification du plat :', error);
+    return { idea: null, error: error.message };
+  }
+  if (!data) return { idea: null, error: 'Plat introuvable ou accès refusé.' };
+  return { idea: mapDbMealIdea(data as Record<string, unknown>) };
+}
+
 export async function addMealIdeasBulk(
   circleId: string,
   ideas: MealIdeaInput[],

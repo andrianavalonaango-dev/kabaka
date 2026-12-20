@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Lightbulb,
+  Pencil,
   Plus,
   RotateCcw,
   Trash2,
@@ -23,6 +24,7 @@ interface MealSuggestionSectionProps {
   userId?: string;
   onAddMealIdea: (idea: MealIdeaInput) => Promise<{ ok: boolean; error?: string }>;
   onAddMealIdeasBulk: (ideas: MealIdeaInput[]) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateMealIdea: (circleId: string, ideaId: string, patch: MealIdeaInput) => Promise<{ ok: boolean; error?: string }>;
   onDeleteMealIdea: (id: string) => Promise<{ ok: boolean; error?: string }>;
   onResetMealIdeas: () => Promise<{ ok: boolean; error?: string }>;
   onCookToday: (recipe: Recipe) => { scheduled: boolean; message: string };
@@ -113,6 +115,7 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
   userId,
   onAddMealIdea,
   onAddMealIdeasBulk,
+  onUpdateMealIdea,
   onDeleteMealIdea,
   onResetMealIdeas,
   onCookToday,
@@ -133,6 +136,9 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
   const [confirmedMessage, setConfirmedMessage] = useState('');
   const [addFormOpen, setAddFormOpen] = useState(false);
   const [dishPage, setDishPage] = useState(1);
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [editDishName, setEditDishName] = useState('');
+  const [editDishDescription, setEditDishDescription] = useState('');
   const [dishName, setDishName] = useState('');
   const [dishDescription, setDishDescription] = useState('');
   const [bulkText, setBulkText] = useState('');
@@ -140,10 +146,10 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
   const [storageError, setStorageError] = useState<string | null>(null);
 
   const dishes = offlineMode ? offlineDishes : mealIdeas;
-  const dishPageCount = Math.max(1, Math.ceil(dishes.length / 4));
-  const visibleDishes = dishes.slice((dishPage - 1) * 4, dishPage * 4);
-  const firstVisibleDish = dishes.length === 0 ? 0 : (dishPage - 1) * 4 + 1;
-  const lastVisibleDish = Math.min(dishPage * 4, dishes.length);
+  const dishPageCount = Math.max(1, Math.ceil(dishes.length / 3));
+  const visibleDishes = dishes.slice((dishPage - 1) * 3, dishPage * 3);
+  const firstVisibleDish = dishes.length === 0 ? 0 : (dishPage - 1) * 3 + 1;
+  const lastVisibleDish = Math.min(dishPage * 3, dishes.length);
   const selectedDish = useMemo(
     () => dishes.find((dish) => dish.id === selectedId) ?? null,
     [dishes, selectedId]
@@ -165,6 +171,7 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
     setSelectedId(null);
     setConfirmedDish(null);
     setDishPage(1);
+    setEditingDishId(null);
   }, [dishesCacheKey, exclusionStorageKey]);
 
   useEffect(() => {
@@ -295,6 +302,46 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
     setNotice('');
   };
 
+  const startEditingDish = (dish: MealIdea) => {
+    setEditingDishId(dish.id);
+    setEditDishName(dish.name);
+    setEditDishDescription(dish.description ?? '');
+    setNotice('');
+  };
+
+  const cancelEditingDish = () => {
+    setEditingDishId(null);
+    setEditDishName('');
+    setEditDishDescription('');
+  };
+
+  const saveEditedDish = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = editDishName.trim();
+    if (!name || !editingDishId) {
+      setNotice('Saisissez le nom du plat à modifier.');
+      return;
+    }
+    const patch = { name, description: editDishDescription.trim() };
+    if (offlineMode) {
+      setOfflineDishes((previous) => previous.map((dish) =>
+        dish.id === editingDishId ? { ...dish, ...patch } : dish
+      ));
+    } else {
+      if (!circleId) {
+        setNotice('Aucun cercle actif pour enregistrer cette modification.');
+        return;
+      }
+      const result = await onUpdateMealIdea(circleId, editingDishId, patch);
+      if (!result.ok) {
+        setNotice(result.error ?? 'Impossible de modifier ce plat.');
+        return;
+      }
+    }
+    cancelEditingDish();
+    setNotice('Plat modifié. Les membres du cercle verront la mise à jour.');
+  };
+
 
   const removeDish = async (id: string) => {
     if (offlineMode) {
@@ -420,9 +467,10 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
               <article key={dish.id} className="relative w-[138px] shrink-0 overflow-hidden rounded-2xl border border-[#F5DFCC]/80 bg-white shadow-sm">
                 <button type="button" onClick={() => { setSelectedId(dish.id); setConfirmedDish(null); }} className="flex w-full flex-col items-start p-3 text-left">
                   <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF2E6] text-xl" aria-hidden="true">{dish.emoji || getDishEmoji(dish.name)}</span>
-                  <span className="w-full truncate pr-5 text-[11.5px] font-bold text-[#1F1815]">{dish.name}</span>
+                  <span className="w-full truncate pr-14 text-[11.5px] font-bold text-[#1F1815]">{dish.name}</span>
                   {dish.description && <span className="mt-0.5 w-full truncate text-[10px] text-[#7A6F6A]">{dish.description}</span>}
                 </button>
+                <button type="button" onClick={() => startEditingDish(dish)} disabled={busy} aria-label={`Modifier ${dish.name}`} title={`Modifier ${dish.name}`} className="absolute right-9 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[#8C837E] hover:bg-[#FFF2E6] hover:text-[#8E0E0E] disabled:opacity-50"><Pencil className="h-3.5 w-3.5" /></button>
                 <button type="button" onClick={() => void removeDish(dish.id)} disabled={busy} aria-label={`Supprimer ${dish.name}`} className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[#8C837E] hover:bg-[#FFF2E6] hover:text-[#8E0E0E] disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" /></button>
               </article>
             ))}
@@ -434,7 +482,18 @@ export const MealSuggestionSection: React.FC<MealSuggestionSectionProps> = ({
             <p className="mt-1 text-[11px] text-[#7A6F6A]">Ajoutez le premier plat du cercle pour commencer.</p>
           </div>
         )}
-        {dishes.length > 4 && (
+        {editingDishId && (
+          <form onSubmit={(event) => void saveEditedDish(event)} className="space-y-2 rounded-2xl border border-[#F5DFCC]/80 bg-white p-3.5" aria-label="Modifier un plat">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[12px] font-extrabold text-[#1F1815]">Modifier le plat</h3>
+              <button type="button" onClick={cancelEditingDish} className="text-[10.5px] font-semibold text-[#7A6F6A]">Annuler</button>
+            </div>
+            <input value={editDishName} onChange={(event) => setEditDishName(event.target.value)} aria-label="Nom modifié du plat" className="h-10 w-full rounded-xl border border-[#F5DFCC] bg-[#FFFCF9] px-3 text-[12px] text-[#1F1815] focus:border-[#8E0E0E]/50 focus:outline-none" />
+            <input value={editDishDescription} onChange={(event) => setEditDishDescription(event.target.value)} aria-label="Description modifiée du plat" placeholder="Description facultative" className="h-10 w-full rounded-xl border border-[#F5DFCC] bg-[#FFFCF9] px-3 text-[12px] text-[#1F1815] placeholder:text-[#7A6F6A] focus:border-[#8E0E0E]/50 focus:outline-none" />
+            <button type="submit" disabled={busy} className="h-10 w-full rounded-xl bg-[#8E0E0E] text-[11px] font-bold text-white disabled:opacity-60">{busy ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
+          </form>
+        )}
+        {dishes.length > 3 && (
           <div className="space-y-1.5 pt-1">
             <nav aria-label="Pagination des plats" className="flex items-center justify-center gap-1">
               <button

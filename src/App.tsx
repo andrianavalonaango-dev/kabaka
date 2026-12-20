@@ -137,6 +137,7 @@ export default function App() {
             userId={currentUser.id}
             onAddMealIdea={store.addCircleMealIdea}
             onAddMealIdeasBulk={store.addCircleMealIdeasBulk}
+            onUpdateMealIdea={store.updateCircleMealIdea}
             onDeleteMealIdea={store.removeCircleMealIdea}
             onResetMealIdeas={store.restoreCircleMealIdeas}
             onCookToday={(recipe) => {

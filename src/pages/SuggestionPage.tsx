@@ -13,6 +13,7 @@ interface SuggestionPageProps {
   userId?: string;
   onAddMealIdea: (idea: MealIdeaInput) => Promise<{ ok: boolean; error?: string }>;
   onAddMealIdeasBulk: (ideas: MealIdeaInput[]) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateMealIdea: (circleId: string, ideaId: string, patch: MealIdeaInput) => Promise<{ ok: boolean; error?: string }>;
   onDeleteMealIdea: (id: string) => Promise<{ ok: boolean; error?: string }>;
   onResetMealIdeas: () => Promise<{ ok: boolean; error?: string }>;
   onCookToday: (recipe: Recipe) => { scheduled: boolean; message: string };
