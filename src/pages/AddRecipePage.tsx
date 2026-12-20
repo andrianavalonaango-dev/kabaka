@@ -9,8 +9,8 @@ import {
   Clock,
   Users,
 } from 'lucide-react';
-import { Category, DayKey, Ingredient, MealSlot, Recipe } from '../types';
-import { CATEGORY_STYLES, DAY_META } from '../data/seed';
+import { Category, Ingredient, MealSlot, Recipe } from '../types';
+import { CATEGORY_STYLES, getUpcomingDates } from '../data/seed';
 import { createId } from '../services/recipeService';
 import { CategoryIcon } from '../components/CategoryIcon';
 
@@ -20,7 +20,7 @@ interface AddRecipePageProps {
   onBack: () => void;
   onSave: (
     recipe: Omit<Recipe, 'id' | 'createdAt' | 'authorName'>,
-    schedule: { day: DayKey; slot: MealSlot } | null
+    schedule: { date: string; slot: MealSlot } | null
   ) => void;
 }
 
@@ -121,10 +121,10 @@ export const AddRecipePage: React.FC<AddRecipePageProps> = ({
     const parsedTime = Math.max(1, Number(prepTime) || 20);
     const parsedServings = Math.max(1, Number(servings) || 4);
 
-    let schedule: { day: DayKey; slot: MealSlot } | null = null;
+    let schedule: { date: string; slot: MealSlot } | null = null;
     if (scheduleValue !== 'none') {
-      const [d, s] = scheduleValue.split('-') as [DayKey, MealSlot];
-      schedule = { day: d, slot: s };
+      const [date, slot] = scheduleValue.split('|') as [string, MealSlot];
+      schedule = { date, slot };
     }
 
     onSave(
@@ -501,7 +501,7 @@ export const AddRecipePage: React.FC<AddRecipePageProps> = ({
 
           <div className="flex items-center justify-between gap-3 pt-1 border-t border-gray-100">
             <span className="text-[13.5px] font-medium text-ink-900 shrink-0">
-              Planifier dans la semaine
+              Planifier sur une date
             </span>
             <div className="relative">
               <select
@@ -510,12 +510,12 @@ export const AddRecipePage: React.FC<AddRecipePageProps> = ({
                 className="appearance-none bg-mint-50 border border-mint-200 text-ink-900 text-[12.5px] font-bold pl-3 pr-8 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-coral-400/40 cursor-pointer"
               >
                 <option value="none">Plus tard</option>
-                {DAY_META.flatMap((d) => [
-                  <option key={`${d.key}-midi`} value={`${d.key}-midi`}>
-                    {d.full} midi
+                {getUpcomingDates().flatMap((date) => [
+                  <option key={`${date.date}-midi`} value={`${date.date}|midi`}>
+                    {date.isToday ? 'Aujourd’hui' : `${date.full} ${date.dateNum}`} · midi
                   </option>,
-                  <option key={`${d.key}-soir`} value={`${d.key}-soir`}>
-                    {d.full} soir
+                  <option key={`${date.date}-soir`} value={`${date.date}|soir`}>
+                    {date.isToday ? 'Aujourd’hui' : `${date.full} ${date.dateNum}`} · soir
                   </option>,
                 ])}
               </select>

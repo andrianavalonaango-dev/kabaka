@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { X, Search, Clock, Plus } from 'lucide-react';
-import { DayKey, MealSlot, Recipe } from '../types';
-import { CATEGORY_STYLES, DAY_META } from '../data/seed';
+import { MealSlot, Recipe } from '../types';
+import { CATEGORY_STYLES, parseDateKey } from '../data/seed';
 import { CategoryIcon } from './CategoryIcon';
 import { RecipeCover } from './RecipeCover';
 
 interface PickRecipeModalProps {
-  target: { day: DayKey; slot: MealSlot } | null;
+  target: { date: string; slot: MealSlot } | null;
   recipes: Recipe[];
   onClose: () => void;
   onPick: (recipeId: string) => void;
@@ -24,7 +24,11 @@ export const PickRecipeModal: React.FC<PickRecipeModalProps> = ({
 
   if (!target) return null;
 
-  const dayLabel = DAY_META.find((d) => d.key === target.day)?.full ?? target.day;
+  const dayLabel = new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(parseDateKey(target.date));
   const filtered = recipes.filter(
     (r) =>
       r.title.toLowerCase().includes(query.toLowerCase()) ||

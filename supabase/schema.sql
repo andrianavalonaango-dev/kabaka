@@ -22,11 +22,13 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text unique not null,
   display_name text not null check (char_length(trim(display_name)) >= 1),
+  avatar_url text,
   default_circle_name text,
   active_circle_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.profiles add column if not exists avatar_url text;
 
 create table if not exists public.circles (
   id uuid primary key default gen_random_uuid(),
@@ -73,9 +75,20 @@ create table if not exists public.recipes (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.meal_ideas (
+  id uuid primary key default gen_random_uuid(),
+  circle_id uuid not null references public.circles(id) on delete cascade,
+  created_by uuid references auth.users(id) on delete set null,
+  name text not null check (char_length(trim(name)) >= 1),
+  description text,
+  emoji text not null default '🍽️',
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.meal_plans (
   id uuid primary key default gen_random_uuid(),
   circle_id uuid not null references public.circles(id) on delete cascade,
+  meal_date date not null,
   day_key text not null check (day_key in ('lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim')),
   slot public.meal_slot not null,
   recipe_id uuid not null references public.recipes(id) on delete cascade,
@@ -83,7 +96,7 @@ create table if not exists public.meal_plans (
   planned_by_user_id uuid references public.profiles(id) on delete set null,
   notes text,
   created_at timestamptz not null default now(),
-  unique (circle_id, day_key, slot)
+  constraint meal_plans_circle_date_slot_unique unique (circle_id, meal_date, slot)
 );
 
 create table if not exists public.circle_invitations (
@@ -116,6 +129,7 @@ create table if not exists public.activities (
 create index if not exists idx_circle_members_user on public.circle_members(user_id);
 create index if not exists idx_circle_members_circle on public.circle_members(circle_id);
 create index if not exists idx_recipes_circle_created on public.recipes(circle_id, created_at desc);
+create index if not exists idx_meal_ideas_circle_created on public.meal_ideas(circle_id, created_at);
 create index if not exists idx_meal_plans_circle on public.meal_plans(circle_id);
 create index if not exists idx_invitations_email_status on public.circle_invitations(lower(recipient_email), status);
 create index if not exists idx_activities_circle_created on public.activities(circle_id, created_at desc);
@@ -219,6 +233,7 @@ alter table public.profiles enable row level security;
 alter table public.circles enable row level security;
 alter table public.circle_members enable row level security;
 alter table public.recipes enable row level security;
+alter table public.meal_ideas enable row level security;
 alter table public.meal_plans enable row level security;
 alter table public.circle_invitations enable row level security;
 alter table public.activities enable row level security;
@@ -346,6 +361,80 @@ create policy "recipes_delete_editor"
   to authenticated
   using (public.has_circle_role(circle_id, array['owner', 'editor']::public.circle_role[]));
 
+-- Politiques : meal_ideas (tous les membres authentifiés du cercle)
+drop policy if exists "meal_ideas_select_member" on public.meal_ideas;
+create policy "meal_ideas_select_member"
+  on public.meal_ideas for select
+  to authenticated
+  using (public.is_circle_member(circle_id));
+
+drop policy if exists "meal_ideas_insert_member" on public.meal_ideas;
+create policy "meal_ideas_insert_member"
+  on public.meal_ideas for insert
+  to authenticated
+  with check (
+    public.is_circle_member(circle_id)
+    and (created_by is null or created_by = auth.uid())
+  );
+
+drop policy if exists "meal_ideas_update_member" on public.meal_ideas;
+create policy "meal_ideas_update_member"
+  on public.meal_ideas for update
+  to authenticated
+  using (public.is_circle_member(circle_id))
+  with check (public.is_circle_member(circle_id));
+
+drop policy if exists "meal_ideas_delete_member" on public.meal_ideas;
+create policy "meal_ideas_delete_member"
+  on public.meal_ideas for delete
+  to authenticated
+  using (public.is_circle_member(circle_id));
+
+grant select, insert, update, delete on public.meal_ideas to authenticated;
+
+-- Remplacement atomique de la liste d’un cercle, protégé par les politiques RLS.
+create or replace function public.reset_meal_ideas(p_circle_id uuid, p_ideas jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+begin
+  delete from public.meal_ideas
+  where circle_id = p_circle_id;
+
+  insert into public.meal_ideas (circle_id, created_by, name, description, emoji)
+  select
+    p_circle_id,
+    auth.uid(),
+    idea.name,
+    coalesce(idea.description, ''),
+    coalesce(nullif(idea.emoji, ''), '🍽️')
+  from jsonb_to_recordset(coalesce(p_ideas, '[]'::jsonb))
+    as idea(name text, description text, emoji text);
+end;
+$$;
+
+revoke all on function public.reset_meal_ideas(uuid, jsonb) from public;
+grant execute on function public.reset_meal_ideas(uuid, jsonb) to authenticated;
+
+-- Rend les modifications de la liste disponibles aux abonnés Realtime Supabase.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'meal_ideas'
+    )
+  then
+    alter publication supabase_realtime add table public.meal_ideas;
+  end if;
+end;
+$$;
+
 -- Politiques : meal_plans
 drop policy if exists "meal_plans_select_member" on public.meal_plans;
 create policy "meal_plans_select_member"
@@ -450,10 +539,45 @@ begin
     into v_inv
   from public.circle_invitations
   where token = trim(p_token)
-    and status = 'pending'
   for update;
 
   if not found then
+    return jsonb_build_object('ok', false, 'error', 'invitation_not_found');
+  end if;
+
+  if v_inv.sender_id = v_user_id then
+    return jsonb_build_object('ok', false, 'error', 'sender_cannot_accept');
+  end if;
+
+  if nullif(trim(v_inv.recipient_email), '') is null then
+    return jsonb_build_object('ok', false, 'error', 'recipient_email_missing');
+  end if;
+
+  if lower(trim(v_inv.recipient_email)) <> lower(trim(v_user_email)) then
+    return jsonb_build_object('ok', false, 'error', 'email_mismatch');
+  end if;
+
+  if v_inv.status = 'accepted' then
+    select * into v_circle from public.circles where id = v_inv.circle_id;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'circle_not_found');
+    end if;
+    if exists (
+      select 1 from public.circle_members
+      where circle_id = v_inv.circle_id and user_id = v_user_id
+    ) then
+      return jsonb_build_object(
+        'ok', true,
+        'joined', false,
+        'circle_id', v_circle.id,
+        'circle_name', v_circle.name,
+        'role', v_inv.role
+      );
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'invitation_not_found');
+  end if;
+
+  if v_inv.status <> 'pending' then
     return jsonb_build_object('ok', false, 'error', 'invitation_not_found');
   end if;
 
@@ -462,10 +586,6 @@ begin
        set status = 'expired', responded_at = now()
      where id = v_inv.id;
     return jsonb_build_object('ok', false, 'error', 'invitation_expired');
-  end if;
-
-  if v_inv.recipient_email <> '' and lower(v_inv.recipient_email) <> lower(v_user_email) then
-    return jsonb_build_object('ok', false, 'error', 'email_mismatch');
   end if;
 
   select * into v_circle from public.circles where id = v_inv.circle_id;
@@ -499,6 +619,7 @@ begin
 
   return jsonb_build_object(
     'ok', true,
+    'joined', true,
     'circle_id', v_circle.id,
     'circle_name', v_circle.name,
     'role', v_inv.role
@@ -517,3 +638,20 @@ grant select, insert on table public.activities to authenticated;
 grant execute on function public.is_circle_member(uuid, uuid) to authenticated;
 grant execute on function public.has_circle_role(uuid, public.circle_role[], uuid) to authenticated;
 grant execute on function public.accept_circle_invitation(text) to authenticated;
+
+-- Avatars publics en lecture, écriture limitée au dossier de l’utilisateur connecté.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 5242880,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+drop policy if exists "avatars_public_read" on storage.objects;
+create policy "avatars_public_read" on storage.objects for select
+  using (bucket_id = 'avatars');
+drop policy if exists "avatars_insert_own" on storage.objects;
+create policy "avatars_insert_own" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "avatars_update_own" on storage.objects;
+create policy "avatars_update_own" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);

@@ -3,13 +3,15 @@ import {
   CircleInvitation,
   DayKey,
   KabakaState,
+  MealIdea,
+  MealIdeaInput,
   MealSlot,
   MemberRole,
   PlannedMeal,
   Recipe,
   UserAccount,
 } from '../types';
-import { INITIAL_STATE, createInitialStateForUser } from '../data/seed';
+import { getDayKeyForDate, INITIAL_STATE, createInitialStateForUser } from '../data/seed';
 import { loadState, saveState, resetState } from '../services/storageService';
 import { buildActivity } from '../services/circleService';
 import {
@@ -32,19 +34,25 @@ import {
   registerAccount,
   requestPasswordReset,
   subscribeToAuthChanges,
+  uploadProfileAvatar,
   updateAccountPassword,
   updateProfile,
 } from '../services/authService';
 import { isSupabaseConfigured, supabase } from '../services/supabaseClient';
 import {
   createUuid,
+  addMealIdea as addMealIdeaRemote,
+  addMealIdeasBulk as addMealIdeasBulkRemote,
   deleteMealPlanRemote,
+  deleteMealIdea as deleteMealIdeaRemote,
   deleteRecipeRemote,
   ensureUserActiveCircle,
+  fetchMealIdeas,
   insertActivityRemote,
   insertRecipeRemote,
   loadCircleSnapshot,
   removeMemberRemote,
+  resetMealIdeas as resetMealIdeasRemote,
   subscribeCircleRealtime,
   updateCircleNameRemote,
   updateMemberRoleRemote,
@@ -57,6 +65,13 @@ export function useKabakaStore() {
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
   const [state, setState] = useState<KabakaState>(INITIAL_STATE);
+  const [mealIdeas, setMealIdeas] = useState<MealIdea[]>([]);
+  const [mealIdeasLoading, setMealIdeasLoading] = useState(false);
+  const [mealIdeasSaving, setMealIdeasSaving] = useState(false);
+  const [mealIdeasError, setMealIdeasError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine
+  );
   const [toast, setToast] = useState<{ id: number; message: string; tone?: 'coral' | 'mint' } | null>(null);
   const [incomingInvitations, setIncomingInvitations] = useState<CircleInvitation[]>(() => {
     captureInviteFromUrl();
@@ -66,10 +81,176 @@ export function useKabakaStore() {
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const mealIdeasCircleRef = useRef<string | null>(null);
+  const inviteAcceptancePromisesRef = useRef(
+    new Map<string, ReturnType<typeof acceptInvitationByTokenRemote>>()
+  );
 
   const showToast = useCallback((message: string, tone: 'coral' | 'mint' = 'mint') => {
     setToast({ id: Date.now(), message, tone });
   }, []);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const mealIdeasOfflineMode =
+    !isSupabaseConfigured || !currentUser || !state.circleId || !isOnline;
+
+  const refreshMealIdeas = useCallback(async () => {
+    const circleId = state.circleId;
+    if (!circleId || !currentUser || !isSupabaseConfigured || !isOnline) {
+      setMealIdeas([]);
+      setMealIdeasError(null);
+      mealIdeasCircleRef.current = null;
+      return;
+    }
+
+    if (mealIdeasCircleRef.current !== circleId) {
+      mealIdeasCircleRef.current = circleId;
+      setMealIdeas([]);
+      setMealIdeasError(null);
+    }
+    setMealIdeasLoading(true);
+    setMealIdeasError(null);
+    try {
+      const result = await fetchMealIdeas(circleId);
+      if (result.error) {
+        setMealIdeasError(result.error);
+        return;
+      }
+      if (stateRef.current.circleId === circleId) setMealIdeas(result.ideas);
+    } catch (error) {
+      console.error('[Kabaka] Erreur de synchronisation des plats :', error);
+      setMealIdeasError('Impossible de synchroniser les plats. Vérifiez votre connexion.');
+    } finally {
+      setMealIdeasLoading(false);
+    }
+  }, [currentUser, isOnline, state.circleId]);
+
+  const addCircleMealIdea = useCallback(
+    async (idea: MealIdeaInput): Promise<{ ok: boolean; error?: string }> => {
+      const circleId = stateRef.current.circleId;
+      if (!circleId || !currentUser || !isSupabaseConfigured || !isOnline) {
+        return { ok: false, error: 'Le mode hors ligne est actif.' };
+      }
+      setMealIdeasSaving(true);
+      setMealIdeasError(null);
+      try {
+        const result = await addMealIdeaRemote(circleId, idea, currentUser.id);
+        const insertedIdea = result.idea;
+        if (result.error || !insertedIdea) {
+          const error = result.error ?? 'Impossible d’ajouter ce plat.';
+          setMealIdeasError(error);
+          return { ok: false, error };
+        }
+        setMealIdeas((previous) => [...previous, insertedIdea]);
+        return { ok: true };
+      } catch (error) {
+        console.error('[Kabaka] Erreur d’ajout du plat :', error);
+        const message = 'Impossible d’ajouter ce plat. Vérifiez votre connexion.';
+        setMealIdeasError(message);
+        return { ok: false, error: message };
+      } finally {
+        setMealIdeasSaving(false);
+      }
+    },
+    [currentUser, isOnline]
+  );
+
+  const addCircleMealIdeasBulk = useCallback(
+    async (ideas: MealIdeaInput[]): Promise<{ ok: boolean; error?: string }> => {
+      const circleId = stateRef.current.circleId;
+      if (!circleId || !currentUser || !isSupabaseConfigured || !isOnline) {
+        return { ok: false, error: 'Le mode hors ligne est actif.' };
+      }
+      setMealIdeasSaving(true);
+      setMealIdeasError(null);
+      try {
+        const result = await addMealIdeasBulkRemote(circleId, ideas, currentUser.id);
+        if (result.error) {
+          setMealIdeasError(result.error);
+          return { ok: false, error: result.error };
+        }
+        setMealIdeas((previous) => [...previous, ...result.ideas]);
+        return { ok: true };
+      } catch (error) {
+        console.error('[Kabaka] Erreur d’ajout groupé des plats :', error);
+        const message = 'Impossible d’ajouter ces plats. Vérifiez votre connexion.';
+        setMealIdeasError(message);
+        return { ok: false, error: message };
+      } finally {
+        setMealIdeasSaving(false);
+      }
+    },
+    [currentUser, isOnline]
+  );
+
+  const removeCircleMealIdea = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!currentUser || !isSupabaseConfigured || !isOnline) {
+        return { ok: false, error: 'Le mode hors ligne est actif.' };
+      }
+      setMealIdeasSaving(true);
+      setMealIdeasError(null);
+      try {
+        const result = await deleteMealIdeaRemote(id);
+        if (!result.ok) {
+          setMealIdeasError(result.error ?? 'Impossible de supprimer ce plat.');
+          return { ok: false, error: result.error };
+        }
+        setMealIdeas((previous) => previous.filter((idea) => idea.id !== id));
+        return { ok: true };
+      } catch (error) {
+        console.error('[Kabaka] Erreur de suppression du plat :', error);
+        const message = 'Impossible de supprimer ce plat. Vérifiez votre connexion.';
+        setMealIdeasError(message);
+        return { ok: false, error: message };
+      } finally {
+        setMealIdeasSaving(false);
+      }
+    },
+    [currentUser, isOnline]
+  );
+
+  const restoreCircleMealIdeas = useCallback(
+    async (): Promise<{ ok: boolean; error?: string }> => {
+      const circleId = stateRef.current.circleId;
+      if (!circleId || !currentUser || !isSupabaseConfigured || !isOnline) {
+        return { ok: false, error: 'Le mode hors ligne est actif.' };
+      }
+      setMealIdeasSaving(true);
+      setMealIdeasError(null);
+      const previousIdeas = mealIdeas;
+      setMealIdeas([]);
+      try {
+        const result = await resetMealIdeasRemote(circleId, []);
+        if (result.error) {
+          setMealIdeas(previousIdeas);
+          setMealIdeasError(result.error);
+          return { ok: false, error: result.error };
+        }
+        setMealIdeas(result.ideas);
+        return { ok: true };
+      } catch (error) {
+        setMealIdeas(previousIdeas);
+        console.error('[Kabaka] Erreur de réinitialisation des plats :', error);
+        const message = 'Impossible de vider la liste. Vérifiez votre connexion.';
+        setMealIdeasError(message);
+        return { ok: false, error: message };
+      } finally {
+        setMealIdeasSaving(false);
+      }
+    },
+    [currentUser, isOnline, mealIdeas]
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -89,23 +270,47 @@ export function useKabakaStore() {
 
       // Consume any ?invite=<token> captured before login/signup
       let targetCircleId = preferredCircleId;
+      let acceptedInviteAttemptKey: string | null = null;
+      let clearInviteAfterSnapshot = false;
       const pendingToken = getPendingInviteToken();
       if (pendingToken) {
-        const accepted = await acceptInvitationByTokenRemote(pendingToken);
-        clearPendingInviteToken();
-        if (accepted.ok && accepted.circleId) {
+        const attemptKey = `${user.id}:${pendingToken}`;
+        acceptedInviteAttemptKey = attemptKey;
+        let acceptancePromise = inviteAcceptancePromisesRef.current.get(attemptKey);
+        if (!acceptancePromise) {
+          acceptancePromise = acceptInvitationByTokenRemote(pendingToken);
+          inviteAcceptancePromisesRef.current.set(attemptKey, acceptancePromise);
+        }
+        const accepted = await acceptancePromise;
+        if (accepted.ok) {
+          clearInviteAfterSnapshot = true;
+        }
+        if (accepted.ok && accepted.joined && accepted.circleId) {
           targetCircleId = accepted.circleId;
           showToast(`Vous avez rejoint « ${accepted.circleName ?? 'le cercle'} » !`, 'coral');
+        } else if (accepted.ok && accepted.circleId) {
+          const activeCircle = await ensureUserActiveCircle(user);
+          targetCircleId = activeCircle.circleId ?? targetCircleId ?? accepted.circleId;
         } else if (accepted.error) {
           showToast(accepted.error, 'mint');
+          const keepInviteForAnotherSession =
+            accepted.code === 'email_mismatch' || accepted.code === 'sender_cannot_accept';
+          const mayRetryAfterSessionOrNetworkIssue =
+            accepted.code === 'not_authenticated' || !accepted.code;
+          if (!keepInviteForAnotherSession && !mayRetryAfterSessionOrNetworkIssue) {
+            clearPendingInviteToken();
+          }
+          if (mayRetryAfterSessionOrNetworkIssue || !keepInviteForAnotherSession) {
+            inviteAcceptancePromisesRef.current.delete(attemptKey);
+          }
         }
       }
 
       let circleId: string | null | undefined = targetCircleId;
       if (!circleId) {
         const ensured = await ensureUserActiveCircle(user);
+        if (ensured.error) showToast(ensured.error, 'coral');
         if (!ensured.circleId) {
-          if (ensured.error) showToast(ensured.error, 'coral');
           return;
         }
         circleId = ensured.circleId;
@@ -120,6 +325,13 @@ export function useKabakaStore() {
 
       if (snapshot) {
         setState(snapshot);
+        saveState(snapshot, user.id);
+        if (clearInviteAfterSnapshot) {
+          clearPendingInviteToken();
+          if (acceptedInviteAttemptKey) {
+            inviteAcceptancePromisesRef.current.delete(acceptedInviteAttemptKey);
+          }
+        }
       }
       setIncomingInvitations(incoming);
       setOutgoingInvitations(outgoing);
@@ -184,13 +396,19 @@ export function useKabakaStore() {
     if (!isSupabaseConfigured || !currentUser || !state.circleId) return;
 
     const circleId = state.circleId;
-    const unsubCircle = subscribeCircleRealtime(circleId, () => {
-      void loadCircleSnapshot(circleId, currentUser, stateRef.current.shoppingChecks).then(
-        (snapshot) => {
-          if (snapshot) setState(snapshot);
-        }
-      );
-    });
+    const unsubCircle = subscribeCircleRealtime(
+      circleId,
+      () => {
+        void loadCircleSnapshot(circleId, currentUser, stateRef.current.shoppingChecks).then(
+          (snapshot) => {
+            if (snapshot) setState(snapshot);
+          }
+        );
+      },
+      () => {
+        void refreshMealIdeas();
+      }
+    );
 
     const unsubInvites = subscribeInvitationsRealtime(currentUser.id, () => {
       void Promise.all([
@@ -206,7 +424,16 @@ export function useKabakaStore() {
       unsubCircle();
       unsubInvites();
     };
-  }, [currentUser, state.circleId]);
+  }, [currentUser, refreshMealIdeas, state.circleId]);
+
+  useEffect(() => {
+    if (mealIdeasOfflineMode) {
+      setMealIdeas([]);
+      setMealIdeasLoading(false);
+      return;
+    }
+    void refreshMealIdeas();
+  }, [mealIdeasOfflineMode, refreshMealIdeas]);
 
   const currentUserRole: MemberRole = useMemo(() => {
     if (!currentUser) return 'Propriétaire';
@@ -266,7 +493,7 @@ export function useKabakaStore() {
   const addRecipe = useCallback(
     (
       recipe: Omit<Recipe, 'id' | 'createdAt' | 'authorName'> & { id?: string; authorName?: string },
-      schedule?: { day: DayKey; slot: MealSlot } | null,
+      schedule?: { date: string; slot: MealSlot } | null,
       activityVerb: 'added' | 'imported' = 'added'
     ): Recipe => {
       const previous = stateRef.current;
@@ -281,7 +508,8 @@ export function useKabakaStore() {
       const newPlan: PlannedMeal | null = schedule
         ? {
             id: createUuid(),
-            day: schedule.day,
+          date: schedule.date,
+          day: getDayKeyForDate(schedule.date),
             slot: schedule.slot,
             recipeId: created.id,
             plannedBy: author,
@@ -302,7 +530,7 @@ export function useKabakaStore() {
         recipes: [created, ...prev.recipes],
         plans: newPlan
           ? [
-              ...prev.plans.filter((p) => !(p.day === newPlan.day && p.slot === newPlan.slot)),
+              ...prev.plans.filter((p) => !(p.date === newPlan.date && p.slot === newPlan.slot)),
               newPlan,
             ]
           : prev.plans,
@@ -423,7 +651,7 @@ export function useKabakaStore() {
   );
 
   const assignMeal = useCallback(
-    (day: DayKey, slot: MealSlot, recipeId: string) => {
+    (date: string, slot: MealSlot, recipeId: string) => {
       if (!canEditCircle) {
         showToast('Mode lecture seule : planning non modifiable.', 'mint');
         return;
@@ -431,34 +659,29 @@ export function useKabakaStore() {
       const previous = stateRef.current;
       const recipe = previous.recipes.find((r) => r.id === recipeId);
       const actorName = previous.activeUser || currentUser?.name || 'Vous';
+      const day = getDayKeyForDate(date);
       const newPlan: PlannedMeal = {
         id: createUuid(),
+        date,
         day,
         slot,
         recipeId,
         plannedBy: actorName,
       };
-      const dayLabels: Record<DayKey, string> = {
-        lun: 'lundi',
-        mar: 'mardi',
-        mer: 'mercredi',
-        jeu: 'jeudi',
-        ven: 'vendredi',
-        sam: 'samedi',
-        dim: 'dimanche',
-      };
+      const dayLabel = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+        .format(new Date(`${date}T00:00:00`));
       const activity = recipe
         ? buildActivity(
             actorName,
             'planned',
-            `a planifié ${recipe.title} (${dayLabels[day]} ${slot})`,
+            `a planifié ${recipe.title} (${dayLabel} ${slot})`,
             recipe.id
           )
         : null;
 
       setState((prev) => ({
         ...prev,
-        plans: [...prev.plans.filter((p) => !(p.day === day && p.slot === slot)), newPlan],
+        plans: [...prev.plans.filter((p) => !(p.date === date && p.slot === slot)), newPlan],
         activities: activity ? [activity, ...prev.activities].slice(0, 30) : prev.activities,
       }));
       showToast('Repas ajouté au planning !', 'mint');
@@ -475,7 +698,7 @@ export function useKabakaStore() {
             void insertActivityRemote(circleId, currentUser.id, {
               memberName: actorName,
               action: 'planned',
-              message: `a planifié ${recipe.title} (${dayLabels[day]} ${slot})`,
+              message: `a planifié ${recipe.title} (${dayLabel} ${slot})`,
               recipeId: recipe.id,
             });
           }
@@ -486,7 +709,7 @@ export function useKabakaStore() {
   );
 
   const moveMeal = useCallback(
-    (planId: string, targetDay: DayKey, targetSlot: MealSlot) => {
+    (planId: string, targetDate: string, targetSlot: MealSlot) => {
       if (!canEditCircle) {
         showToast('Mode lecture seule : planning non modifiable.', 'mint');
         return;
@@ -495,12 +718,17 @@ export function useKabakaStore() {
       const plan = previous.plans.find((p) => p.id === planId);
       if (!plan) return;
       const targetExisting = previous.plans.find(
-        (p) => p.day === targetDay && p.slot === targetSlot && p.id !== planId
+        (p) => p.date === targetDate && p.slot === targetSlot && p.id !== planId
       );
 
-      const movedPlan: PlannedMeal = { ...plan, day: targetDay, slot: targetSlot };
+      const movedPlan: PlannedMeal = {
+        ...plan,
+        date: targetDate,
+        day: getDayKeyForDate(targetDate),
+        slot: targetSlot,
+      };
       const swappedPlan: PlannedMeal | null = targetExisting
-        ? { ...targetExisting, day: plan.day, slot: plan.slot }
+        ? { ...targetExisting, date: plan.date, day: plan.day, slot: plan.slot }
         : null;
 
       setState((prev) => ({
@@ -517,7 +745,7 @@ export function useKabakaStore() {
         const circleId = previous.circleId;
         void (async () => {
           if (!swappedPlan) {
-            await deleteMealPlanRemote(circleId, plan.day, plan.slot);
+            await deleteMealPlanRemote(circleId, plan.date, plan.slot);
           }
           const res1 = await upsertMealPlanRemote(circleId, currentUser.id, movedPlan);
           const res2 = swappedPlan
@@ -550,7 +778,7 @@ export function useKabakaStore() {
       showToast('Créneau libéré', 'mint');
 
       if (isSupabaseConfigured && previous.circleId) {
-        void deleteMealPlanRemote(previous.circleId, target.day, target.slot).then((res) => {
+        void deleteMealPlanRemote(previous.circleId, target.date, target.slot).then((res) => {
           if (!res.ok) {
             setState(previous);
             showToast('Erreur serveur : suppression annulée.', 'coral');
@@ -614,6 +842,11 @@ export function useKabakaStore() {
         circleName: stateRef.current.circleName,
         createdAt: sessionUser.created_at ?? new Date().toISOString(),
       };
+      if (currentUser && currentUser.id !== sessionUser.id) {
+        const msg = 'La session active a changé. Rechargez votre cercle avant d’inviter.';
+        showToast(msg, 'coral');
+        return { ok: false, error: msg };
+      }
 
       let circleId = stateRef.current.circleId;
       if (!circleId) {
@@ -797,6 +1030,26 @@ export function useKabakaStore() {
     [showToast]
   );
 
+  const updateAccountProfile = useCallback(async (name: string) => {
+    const updatedUser = await updateProfile({ name });
+    if (updatedUser) {
+      setCurrentUser(updatedUser);
+      setState((previous) => ({ ...previous, activeUser: updatedUser.name }));
+    }
+    return updatedUser;
+  }, []);
+
+  const uploadAvatar = useCallback(async (file: File) => {
+    const result = await uploadProfileAvatar(file);
+    if (result.user) setCurrentUser(result.user);
+    return result;
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    if (!currentUser) return;
+    await syncFromRemote(currentUser, stateRef.current.circleId);
+  }, [currentUser, syncFromRemote]);
+
   const resetPassword = useCallback(
     async (email: string) => {
       const res = await requestPasswordReset(email);
@@ -816,6 +1069,16 @@ export function useKabakaStore() {
     isPasswordRecovery,
     clearPasswordRecovery: () => setIsPasswordRecovery(false),
     state,
+    mealIdeas,
+    mealIdeasLoading,
+    mealIdeasSaving,
+    mealIdeasError,
+    mealIdeasOfflineMode,
+    refreshMealIdeas,
+    addCircleMealIdea,
+    addCircleMealIdeasBulk,
+    removeCircleMealIdea,
+    restoreCircleMealIdeas,
     toast,
     incomingInvitations,
     outgoingInvitations,
@@ -825,6 +1088,9 @@ export function useKabakaStore() {
     logout,
     changePassword,
     resetPassword,
+    updateAccountProfile,
+    uploadAvatar,
+    refreshData,
     addRecipe,
     updateRecipe,
     deleteRecipe,

@@ -7,9 +7,11 @@ import {
   Trash2,
   ArrowRightLeft,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import { DayKey, MealSlot, PlannedMeal, Recipe, TabRoute } from '../types';
-import { getWeekDates } from '../data/seed';
+import { MealSlot, PlannedMeal, Recipe, TabRoute } from '../types';
+import { DAY_META, formatDateKey, getDayKeyForDate, parseDateKey } from '../data/seed';
 import { RecipeCover } from '../components/RecipeCover';
 
 interface PlanningPageProps {
@@ -17,9 +19,9 @@ interface PlanningPageProps {
   plans: PlannedMeal[];
   canEdit?: boolean;
   onOpenRecipe: (recipe: Recipe) => void;
-  onOpenPicker: (day: DayKey, slot: MealSlot) => void;
+  onOpenPicker: (date: string, slot: MealSlot) => void;
   onRemoveMeal: (planId: string) => void;
-  onMoveMeal: (planId: string, targetDay: DayKey, targetSlot: MealSlot) => void;
+  onMoveMeal: (planId: string, targetDate: string, targetSlot: MealSlot) => void;
   onOpenShoppingList: () => void;
   onNavigate: (tab: TabRoute) => void;
 }
@@ -35,19 +37,47 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
   onOpenShoppingList,
   onNavigate,
 }) => {
-  const weekDates = useMemo(() => getWeekDates(), []);
-  const todayObj = weekDates.find((w) => w.isToday) ?? weekDates[2];
-  const [selectedDay, setSelectedDay] = useState<DayKey>(todayObj.key);
+  const todayKey = formatDateKey(new Date());
+  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [displayMonth, setDisplayMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [movingPlan, setMovingPlan] = useState<PlannedMeal | null>(null);
+
+  const calendarDays = useMemo(() => {
+    const first = new Date(displayMonth.getFullYear(), displayMonth.getMonth(), 1);
+    const gridStart = new Date(first);
+    gridStart.setDate(first.getDate() - ((first.getDay() + 6) % 7));
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(gridStart);
+      date.setDate(gridStart.getDate() + index);
+      return {
+        date,
+        dateKey: formatDateKey(date),
+        dayKey: DAY_META.find((meta) => meta.jsDay === date.getDay())!.key,
+        inMonth: date.getMonth() === displayMonth.getMonth(),
+        isToday: date.toDateString() === new Date().toDateString(),
+      };
+    });
+  }, [displayMonth]);
 
   const recipeMap = useMemo(() => new Map(recipes.map((r) => [r.id, r])), [recipes]);
 
-  const getPlan = (day: DayKey, slot: MealSlot) =>
-    plans.find((p) => p.day === day && p.slot === slot);
+  const selectedDateValue = parseDateKey(selectedDate);
+  const selectedDay = {
+    date: selectedDate,
+    key: getDayKeyForDate(selectedDate),
+    full: new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(selectedDateValue),
+    dateNum: selectedDateValue.getDate(),
+    isToday: selectedDate === todayKey,
+  };
 
-  const handleDaySelect = (key: DayKey) => {
-    setSelectedDay(key);
-    const el = document.getElementById(`day-section-${key}`);
+  const getPlan = (date: string, slot: MealSlot) =>
+    plans.find((plan) => plan.date === date && plan.slot === slot);
+
+  const handleDaySelect = () => {
+    setSelectedDate(todayKey);
+    const today = parseDateKey(todayKey);
+    setDisplayMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+    const el = document.getElementById(`day-section-${todayKey}`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -63,7 +93,7 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => handleDaySelect(todayObj.key)}
+            onClick={handleDaySelect}
             aria-label="Aller à aujourd'hui"
             className="w-9 h-9 rounded-full bg-white shadow-card border border-mint-100/80 text-ink-600 hover:text-coral-500 flex items-center justify-center transition-colors"
           >
@@ -80,10 +110,10 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
         </div>
       </header>
 
-      {/* Title + horizontal week selector */}
+      {/* Monthly calendar */}
       <section className="space-y-3.5">
         <h1 className="text-[21px] font-extrabold text-ink-900 tracking-tight">
-          Planning de la semaine
+          Planning
         </h1>
 
         {/* Guide instruction card when no meals are planned yet */}
@@ -103,53 +133,59 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-7 gap-1">
-          {weekDates.map((d) => {
-            const active = selectedDay === d.key;
-            const hasMeals = plans.some((p) => p.day === d.key);
+        <div className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-3 shadow-card">
+          <div className="mb-3 flex items-center justify-between">
+            <button type="button" aria-label="Mois précédent" onClick={() => setDisplayMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-full p-2 text-[#8E0E0E] hover:bg-[#FFF2E6]"><ChevronLeft className="h-5 w-5" /></button>
+            <h2 className="text-sm font-extrabold capitalize text-ink-900">{new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(displayMonth)}</h2>
+            <button type="button" aria-label="Mois suivant" onClick={() => setDisplayMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded-full p-2 text-[#8E0E0E] hover:bg-[#FFF2E6]"><ChevronRight className="h-5 w-5" /></button>
+          </div>
+          <div className="mb-1 grid grid-cols-7">
+            {DAY_META.map((day) => <span key={day.key} className="py-1 text-center text-[10px] font-bold uppercase text-ink-400">{day.short}</span>)}
+          </div>
+          <div className="grid grid-cols-7 gap-y-1">
+          {calendarDays.map(({ date, dateKey, inMonth, isToday }) => {
+            const active = selectedDate === dateKey;
+            const hasMeals = plans.some((plan) => plan.date === dateKey);
             return (
               <button
-                key={d.key}
+                key={date.toISOString()}
                 type="button"
                 onClick={() => {
+                  setSelectedDate(dateKey);
+                  if (!inMonth) setDisplayMonth(new Date(date.getFullYear(), date.getMonth(), 1));
                   if (movingPlan) {
-                    onMoveMeal(movingPlan.id, d.key, movingPlan.slot);
+                    onMoveMeal(movingPlan.id, dateKey, movingPlan.slot);
                     setMovingPlan(null);
-                    setSelectedDay(d.key);
-                  } else {
-                    handleDaySelect(d.key);
                   }
                 }}
-                className="flex flex-col items-center gap-1 py-1 rounded-2xl transition-all"
+                aria-label={new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full' }).format(date)}
+                aria-pressed={active}
+                className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl transition-colors"
               >
                 <span
-                  className={`flex flex-col items-center justify-center w-full py-2 rounded-2xl transition-all duration-200 ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-[12px] font-bold transition-all ${
                     active
-                      ? 'bg-coral-500 text-white shadow-coral'
-                      : d.isToday
-                      ? 'bg-coral-50 text-coral-600'
-                      : 'text-ink-600 hover:bg-white'
+                      ? 'bg-[#8E0E0E] text-white shadow-sm'
+                      : isToday
+                      ? 'bg-[#FFF2E6] text-[#8E0E0E]'
+                      : inMonth ? 'text-ink-700 hover:bg-[#FFF2E6]' : 'text-ink-300'
                   }`}
                 >
-                  <span className={`text-[11px] font-semibold ${active ? 'text-white/90' : 'text-ink-400'}`}>
-                    {d.short}
-                  </span>
-                  <span className="text-[15px] font-extrabold leading-tight mt-0.5">
-                    {d.dateNum}
-                  </span>
+                  {date.getDate()}
                 </span>
                 <span
                   className={`w-1.5 h-1.5 rounded-full transition-opacity ${
                     active
-                      ? 'bg-coral-500 opacity-100'
+                      ? 'bg-[#8E0E0E] opacity-100'
                       : hasMeals
-                      ? 'bg-mint-500/70 opacity-100'
+                      ? 'bg-[#D9A16C] opacity-100'
                       : 'opacity-0'
                   }`}
                 />
               </button>
             );
           })}
+          </div>
         </div>
 
         {movingPlan && (
@@ -168,22 +204,22 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
 
       {/* Day rows */}
       <div className="space-y-4">
-        {weekDates.map((dayObj) => {
-          const isHighlighted = dayObj.key === selectedDay;
-          const midiPlan = getPlan(dayObj.key, 'midi');
-          const soirPlan = getPlan(dayObj.key, 'soir');
+        {[selectedDay].map((dayObj) => {
+          const isHighlighted = dayObj.date === selectedDate;
+          const midiPlan = getPlan(dayObj.date, 'midi');
+          const soirPlan = getPlan(dayObj.date, 'soir');
           const midiRecipe = midiPlan ? recipeMap.get(midiPlan.recipeId) : undefined;
           const soirRecipe = soirPlan ? recipeMap.get(soirPlan.recipeId) : undefined;
 
           if (isHighlighted) {
             return (
               <section
-                key={dayObj.key}
-                id={`day-section-${dayObj.key}`}
+                key={dayObj.date}
+                id={`day-section-${dayObj.date}`}
                 className="space-y-2 scroll-mt-6"
               >
                 <h2 className="text-[15px] font-extrabold text-ink-900 px-0.5">
-                  {dayObj.full} {dayObj.dateNum}{' '}
+                  {new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDateValue)}{' '}
                   {dayObj.isToday && (
                     <span className="text-coral-500 font-bold">(Aujourd’hui)</span>
                   )}
@@ -229,7 +265,7 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onOpenPicker(dayObj.key, slot);
+                                    onOpenPicker(dayObj.date, slot);
                                   }}
                                   className="text-[10.5px] font-bold text-coral-500 hover:underline"
                                 >
@@ -275,10 +311,10 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                         onClick={() => {
                           if (!canEdit) return;
                           if (movingPlan) {
-                            onMoveMeal(movingPlan.id, dayObj.key, slot);
+                            onMoveMeal(movingPlan.id, dayObj.date, slot);
                             setMovingPlan(null);
                           } else {
-                            onOpenPicker(dayObj.key, slot);
+                            onOpenPicker(dayObj.date, slot);
                           }
                         }}
                         className={`w-full rounded-2xl border border-dashed p-3 flex items-center justify-between text-left transition-colors ${
@@ -310,13 +346,13 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
 
           return (
             <section
-              key={dayObj.key}
-              id={`day-section-${dayObj.key}`}
+              key={dayObj.date}
+              id={`day-section-${dayObj.date}`}
               className="space-y-2 scroll-mt-6"
             >
               <button
                 type="button"
-                onClick={() => setSelectedDay(dayObj.key)}
+                onClick={() => setSelectedDate(dayObj.date)}
                 className="text-[14.5px] font-extrabold text-ink-900 px-0.5 hover:text-coral-500 transition-colors flex items-center gap-1.5"
               >
                 <span>
@@ -338,7 +374,7 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                         key={slot}
                         onClick={() => {
                           if (movingPlan) {
-                            onMoveMeal(movingPlan.id, dayObj.key, slot);
+                            onMoveMeal(movingPlan.id, dayObj.date, slot);
                             setMovingPlan(null);
                           } else {
                             onOpenRecipe(recipe);
@@ -382,10 +418,10 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                       onClick={() => {
                         if (!canEdit) return;
                         if (movingPlan) {
-                          onMoveMeal(movingPlan.id, dayObj.key, slot);
+                          onMoveMeal(movingPlan.id, dayObj.date, slot);
                           setMovingPlan(null);
                         } else {
-                          onOpenPicker(dayObj.key, slot);
+                          onOpenPicker(dayObj.date, slot);
                         }
                       }}
                       className={`rounded-2xl border border-dashed px-3 py-3.5 flex items-center justify-between text-left transition-colors ${

@@ -55,6 +55,7 @@ function mapSupabaseAuthError(message: string): string {
 function mapUserFromAuth(authUser: User, profile?: {
   display_name?: string | null;
   default_circle_name?: string | null;
+  avatar_url?: string | null;
 } | null): UserAccount {
   const meta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
   const metaName = typeof meta.display_name === 'string' ? meta.display_name : '';
@@ -71,6 +72,7 @@ function mapUserFromAuth(authUser: User, profile?: {
     email,
     circleName,
     createdAt: authUser.created_at ?? new Date().toISOString(),
+    avatarUrl: profile?.avatar_url ?? undefined,
   };
 }
 
@@ -80,7 +82,7 @@ async function fetchOrSyncProfile(authUser: User): Promise<UserAccount> {
   try {
     const { data: existing } = await supabase
       .from('profiles')
-      .select('display_name, default_circle_name')
+      .select('display_name, default_circle_name, avatar_url')
       .eq('id', authUser.id)
       .maybeSingle();
 
@@ -233,6 +235,49 @@ export async function updateProfile(
   }
 
   return fetchOrSyncProfile(authUser);
+}
+
+export async function uploadProfileAvatar(file: File): Promise<{ user?: UserAccount; error?: string }> {
+  if (!supabase) return { error: 'Supabase n’est pas configuré.' };
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    return { error: 'Choisissez une image JPG, PNG ou WebP.' };
+  }
+  if (file.size > 5 * 1024 * 1024) return { error: 'L’image ne doit pas dépasser 5 Mo.' };
+
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) return { error: 'Votre session a expiré. Reconnectez-vous.' };
+
+  let uploadFile = file;
+  if (typeof createImageBitmap !== 'undefined' && file.size > 500 * 1024) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const context = canvas.getContext('2d');
+      context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const compressed = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+      if (compressed) uploadFile = new File([compressed], 'avatar.webp', { type: 'image/webp' });
+    } catch {
+      uploadFile = file;
+    }
+  }
+
+  const path = `${authData.user.id}/avatar.${uploadFile.type === 'image/webp' ? 'webp' : uploadFile.type === 'image/png' ? 'png' : 'jpg'}`;
+  const { error: uploadError } = await supabase.storage.from('avatars').upload(path, uploadFile, {
+    upsert: true,
+    contentType: uploadFile.type,
+    cacheControl: '3600',
+  });
+  if (uploadError) return { error: 'Envoi impossible. Vérifiez le bucket avatars et ses politiques Supabase.' };
+
+  const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+  const avatarUrl = `${data.publicUrl}?v=${Date.now()}`;
+  const { error: profileError } = await supabase.from('profiles').update({ avatar_url: avatarUrl }).eq('id', authData.user.id);
+  if (profileError) return { error: 'Photo envoyée, mais impossible de mettre à jour le profil.' };
+  return { user: await fetchOrSyncProfile(authData.user) };
 }
 
 export async function requestPasswordReset(

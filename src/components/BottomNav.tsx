@@ -1,5 +1,5 @@
-import React from 'react';
-import { Home, LayoutGrid, ScanLine, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookPlus, Home, ImagePlus, LayoutGrid, Plus, Sparkles, User, X } from 'lucide-react';
 import { TabRoute } from '../types';
 
 interface BottomNavProps {
@@ -56,105 +56,106 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   pendingInvitesCount = 0,
   onSelect,
 }) => {
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const navItems: { id: TabRoute; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'Accueil', icon: <Home className="w-[22px] h-[22px]" strokeWidth={activeTab === 'home' ? 2.3 : 1.8} /> },
     { id: 'planning', label: 'Planning', icon: <LayoutGrid className="w-[22px] h-[22px]" strokeWidth={activeTab === 'planning' ? 2.3 : 1.8} /> },
-    { id: 'import', label: 'Importer', icon: <ScanLine className="w-[22px] h-[22px]" strokeWidth={activeTab === 'import' ? 2.3 : 1.8} /> },
+    { id: 'suggestion', label: 'Idées', icon: <Sparkles className="w-[22px] h-[22px]" strokeWidth={activeTab === 'suggestion' ? 2.3 : 1.8} /> },
     { id: 'profile', label: 'Cercle', icon: <User className="w-[22px] h-[22px]" strokeWidth={activeTab === 'profile' ? 2.3 : 1.8} /> },
   ];
 
   const leftItems = navItems.slice(0, 2);
-  const rightItems = navItems.slice(2, 4);
+  const rightItems = navItems.slice(2);
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none flex justify-center px-3 pb-safe">
+      <>
+      {addMenuOpen && (
+        <>
+          <button type="button" aria-label="Fermer le menu" onClick={() => setAddMenuOpen(false)} className="pointer-events-auto fixed inset-0 bg-black/20" />
+          <div className="pointer-events-auto fixed bottom-[84px] left-1/2 z-50 w-[min(390px,calc(100vw-32px))] -translate-x-1/2 rounded-[24px] border border-[#F5DFCC] bg-white p-3 shadow-nav animate-pop">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <p className="text-sm font-extrabold text-[#1F1815]">Ajouter au carnet</p>
+              <button type="button" onClick={() => setAddMenuOpen(false)} aria-label="Fermer" className="rounded-full p-1.5 text-[#8C837E] hover:bg-[#FFF2E6]"><X className="h-4 w-4" /></button>
+            </div>
+            <button type="button" onClick={() => { setAddMenuOpen(false); onSelect('add'); }} className="flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-[#FFF2E6]">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#8E0E0E] text-white"><BookPlus className="h-5 w-5" /></span>
+              <span><span className="block text-sm font-bold text-[#1F1815]">Nouvelle recette</span><span className="text-xs text-[#8C837E]">Écrire les ingrédients et les étapes</span></span>
+            </button>
+            <button type="button" onClick={() => { setAddMenuOpen(false); onSelect('import'); }} className="flex w-full items-center gap-3 rounded-2xl p-3 text-left hover:bg-[#FFF2E6]">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF2E6] text-[#8E0E0E]"><ImagePlus className="h-5 w-5" /></span>
+              <span><span className="block text-sm font-bold text-[#1F1815]">Importer (lien / photo)</span><span className="text-xs text-[#8C837E]">Extraire une recette existante</span></span>
+            </button>
+          </div>
+        </>
+      )}
       <nav
         aria-label="Navigation principale"
-        className="pointer-events-auto relative w-full max-w-[440px] bg-white/95 backdrop-blur-md rounded-[28px] shadow-nav border border-[#F5DFCC]/60 h-[66px] px-3 flex items-center justify-between"
+        className="pointer-events-auto relative grid h-[66px] w-full max-w-[440px] grid-cols-5 items-center rounded-[28px] border border-[#F5DFCC]/60 bg-white/95 px-2 shadow-nav backdrop-blur-md"
       >
-        {/* Left Tabs */}
-        <div className="flex items-center flex-1 justify-around">
-          {leftItems.map((item) => {
+        {leftItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelect(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 w-16 h-12 rounded-2xl transition-all duration-200 ${
+                className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 h-12 rounded-2xl transition-all duration-200 ${
                   active ? 'text-[#8E0E0E]' : 'text-[#8C837E] hover:text-[#1F1815]'
                 }`}
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
               >
                 {item.icon}
-                {item.id === 'profile' && pendingInvitesCount > 0 && (
-                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-[#8E0E0E] text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
-                    {pendingInvitesCount}
-                  </span>
-                )}
+                {item.id === 'profile' && pendingInvitesCount > 0 && <span className="absolute right-1 top-1 min-w-[16px] h-4 rounded-full bg-[#8E0E0E] px-1 text-[9.5px] font-extrabold text-white ring-2 ring-white">{pendingInvitesCount}</span>}
                 <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-80'}`}>
                   {item.label}
                 </span>
                 {active && (
-                  <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-[#8E0E0E]" />
+                  <span className="absolute bottom-0 h-1 w-6 rounded-full bg-[#8E0E0E]/10" />
                 )}
               </button>
             );
           })}
-        </div>
 
-        {/* Center Floating Bordeaux Button (Casserole) */}
-        <div className="relative flex flex-col items-center justify-center w-[74px] shrink-0">
+        <div className="relative flex h-full items-center justify-center">
           <button
             type="button"
-            onClick={() => onSelect('add')}
-            aria-label="Ajouter une recette"
-            className={`absolute -top-[34px] w-[62px] h-[62px] rounded-full flex items-center justify-center text-white transition-all duration-200 active:scale-95 ring-[5px] ring-[#FAF6F0] shadow-bordeaux ${
-              activeTab === 'add'
-                ? 'bg-[#730B0B] scale-105'
-                : 'bg-[#8E0E0E] hover:bg-[#730B0B] hover:scale-105'
-            }`}
+            onClick={() => setAddMenuOpen((open) => !open)}
+            aria-label={addMenuOpen ? 'Fermer le menu ajouter' : 'Ajouter une recette ou importer'}
+            aria-expanded={addMenuOpen}
+            className="flex h-[54px] w-[54px] items-center justify-center rounded-full border-[4px] border-white bg-[#8E0E0E] text-white shadow-[0_5px_14px_rgba(142,14,14,0.24)] transition-transform active:scale-95"
           >
-            <CookingPotGlyph className="w-[30px] h-[30px]" />
+            {addMenuOpen ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" strokeWidth={2.5} />}
           </button>
-          <span className={`mt-7 text-[10px] font-semibold ${activeTab === 'add' ? 'text-[#8E0E0E]' : 'text-[#8C837E]'}`}>
-            Ajouter
-          </span>
         </div>
 
-        {/* Right Tabs */}
-        <div className="flex items-center flex-1 justify-around">
-          {rightItems.map((item) => {
+        {rightItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelect(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 w-16 h-12 rounded-2xl transition-all duration-200 ${
+                className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 h-12 rounded-2xl transition-all duration-200 ${
                   active ? 'text-[#8E0E0E]' : 'text-[#8C837E] hover:text-[#1F1815]'
                 }`}
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
               >
                 {item.icon}
-                {item.id === 'profile' && pendingInvitesCount > 0 && (
-                  <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-[#8E0E0E] text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white">
-                    {pendingInvitesCount}
-                  </span>
-                )}
+                {item.id === 'profile' && pendingInvitesCount > 0 && <span className="absolute right-1 top-1 min-w-[16px] h-4 rounded-full bg-[#8E0E0E] px-1 text-[9.5px] font-extrabold text-white ring-2 ring-white">{pendingInvitesCount}</span>}
                 <span className={`text-[10px] font-semibold tracking-tight ${active ? 'opacity-100' : 'opacity-80'}`}>
                   {item.label}
                 </span>
                 {active && (
-                  <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-[#8E0E0E]" />
+                  <span className="absolute bottom-0 h-1 w-6 rounded-full bg-[#8E0E0E]/10" />
                 )}
               </button>
             );
           })}
-        </div>
       </nav>
+      </>
     </div>
   );
 };

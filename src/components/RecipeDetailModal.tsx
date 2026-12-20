@@ -14,8 +14,8 @@ import {
   Plus,
   Pencil,
 } from 'lucide-react';
-import { DayKey, MealSlot, Recipe } from '../types';
-import { CATEGORY_STYLES, DAY_META } from '../data/seed';
+import { MealSlot, Recipe } from '../types';
+import { CATEGORY_STYLES, formatDateKey, getUpcomingDates } from '../data/seed';
 import { CategoryIcon } from './CategoryIcon';
 import { RecipeCover } from './RecipeCover';
 import { RecipeEditView } from './RecipeEditView';
@@ -25,7 +25,7 @@ interface RecipeDetailModalProps {
   canEdit?: boolean;
   onClose: () => void;
   onToggleFavorite: (recipeId: string) => void;
-  onAssignMeal: (day: DayKey, slot: MealSlot, recipeId: string) => void;
+  onAssignMeal: (date: string, slot: MealSlot, recipeId: string) => void;
   onUpdate: (updated: Recipe) => Promise<{ ok: boolean; error?: string }>;
   onDelete: (recipeId: string) => void;
   onNotify: (msg: string, tone?: 'coral' | 'mint') => void;
@@ -53,14 +53,16 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   const [checkedIngs, setCheckedIngs] = useState<Record<string, boolean>>({});
   const [showPlanner, setShowPlanner] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<DayKey>('mer');
+  const [selectedDate, setSelectedDate] = useState(() => formatDateKey(new Date()));
   const [selectedSlot, setSelectedSlot] = useState<MealSlot>('soir');
+  const upcomingDates = getUpcomingDates();
 
   React.useEffect(() => {
     if (recipe) {
       setServings(recipe.servings);
       setCheckedIngs({});
       setShowPlanner(false);
+      setSelectedDate(formatDateKey(new Date()));
     } else {
       setIsEditing(false);
     }
@@ -252,20 +254,20 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           {/* Inline quick planner */}
           {showPlanner && (
             <div className="bg-coral-50 border border-coral-200/70 rounded-2xl p-4 space-y-3 animate-screen">
-              <p className="text-xs font-bold text-coral-600">Planifier dans la semaine</p>
+              <p className="text-xs font-bold text-coral-600">Planifier sur une date</p>
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {DAY_META.map((d) => (
+                {upcomingDates.map((d) => (
                   <button
-                    key={d.key}
+                    key={d.date}
                     type="button"
-                    onClick={() => setSelectedDay(d.key)}
+                    onClick={() => setSelectedDate(d.date)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors shrink-0 ${
-                      selectedDay === d.key
+                      selectedDate === d.date
                         ? 'bg-coral-500 text-white'
                         : 'bg-white text-ink-600'
                     }`}
                   >
-                    {d.short}
+                    {d.isToday ? 'Auj.' : d.short} {d.dateNum}
                   </button>
                 ))}
               </div>
@@ -288,7 +290,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onAssignMeal(selectedDay, selectedSlot, recipe.id);
+                  onAssignMeal(selectedDate, selectedSlot, recipe.id);
                   setShowPlanner(false);
                 }}
                 className="w-full py-2.5 rounded-xl bg-coral-500 text-white font-bold text-xs shadow-coral"

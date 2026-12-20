@@ -1,5 +1,5 @@
-import { KabakaState } from '../types';
-import { INITIAL_STATE } from '../data/seed';
+import { DayKey, KabakaState } from '../types';
+import { getDayKeyForDate, getNextDateForDayKey, INITIAL_STATE } from '../data/seed';
 
 const STORAGE_KEY = 'kabaka_pwa_state_v2';
 
@@ -16,7 +16,14 @@ export function loadState(userId?: string): KabakaState {
       ...INITIAL_STATE,
       ...parsed,
       recipes: Array.isArray(parsed.recipes) ? parsed.recipes : [],
-      plans: Array.isArray(parsed.plans) ? parsed.plans : [],
+      plans: Array.isArray(parsed.plans)
+        ? parsed.plans.map((plan) => {
+            const date = typeof plan.date === 'string'
+              ? plan.date
+              : getNextDateForDayKey(plan.day as DayKey);
+            return { ...plan, date, day: getDayKeyForDate(date) };
+          })
+        : [],
       members: Array.isArray(parsed.members) ? parsed.members : [],
       activities: Array.isArray(parsed.activities) ? parsed.activities : [],
       shoppingChecks:

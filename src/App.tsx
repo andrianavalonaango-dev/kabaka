@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { DayKey, MealSlot, Recipe, TabRoute } from './types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { MealSlot, Recipe, TabRoute } from './types';
+import { formatDateKey } from './data/seed';
 import { useKabakaStore } from './hooks/useKabaka';
 import { generateShoppingList } from './services/planningService';
 import { BottomNav } from './components/BottomNav';
@@ -9,6 +10,7 @@ import { ShoppingListModal } from './components/ShoppingListModal';
 import { PickRecipeModal } from './components/PickRecipeModal';
 import { AuthPage } from './pages/AuthPage';
 import { HomePage } from './pages/HomePage';
+import { SuggestionPage } from './pages/SuggestionPage';
 import { PlanningPage } from './pages/PlanningPage';
 import { ImportPage } from './pages/ImportPage';
 import { AddRecipePage } from './pages/AddRecipePage';
@@ -18,11 +20,16 @@ export default function App() {
   const store = useKabakaStore();
   const { state, currentUser } = store;
 
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('kabaka_pref_theme');
+    document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
+  }, []);
+
   const [activeTab, setActiveTab] = useState<TabRoute>('home');
   const [previousTab, setPreviousTab] = useState<TabRoute>('home');
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [draftRecipe, setDraftRecipe] = useState<Recipe | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<{ day: DayKey; slot: MealSlot } | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<{ date: string; slot: MealSlot } | null>(null);
   const [shoppingOpen, setShoppingOpen] = useState(false);
 
   const pendingInvitations = useMemo(
@@ -114,13 +121,58 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'suggestion' && (
+          <SuggestionPage
+            recipes={state.recipes}
+            mealIdeas={store.mealIdeas}
+            mealIdeasLoading={store.mealIdeasLoading}
+            mealIdeasSaving={store.mealIdeasSaving}
+            mealIdeasError={store.mealIdeasError}
+            offlineMode={store.mealIdeasOfflineMode}
+            circleId={state.circleId}
+            userId={currentUser.id}
+            onAddMealIdea={store.addCircleMealIdea}
+            onAddMealIdeasBulk={store.addCircleMealIdeasBulk}
+            onDeleteMealIdea={store.removeCircleMealIdea}
+            onResetMealIdeas={store.restoreCircleMealIdeas}
+            onCookToday={(recipe) => {
+              if (!store.canEditCircle) {
+                return {
+                  scheduled: false,
+                  message: 'Votre rôle dans ce cercle ne permet pas de modifier le planning.',
+                };
+              }
+              const date = formatDateKey(new Date());
+              const preferredSlot: MealSlot = new Date().getHours() < 15 ? 'midi' : 'soir';
+              const slots: MealSlot[] =
+                preferredSlot === 'midi' ? ['midi', 'soir'] : ['soir', 'midi'];
+              const availableSlot = slots.find(
+                (slot) => !state.plans.some((plan) => plan.date === date && plan.slot === slot)
+              );
+              if (!availableSlot) {
+                return {
+                  scheduled: false,
+                  message: 'Les deux créneaux du jour sont déjà occupés ; le planning n’a pas été modifié.',
+                };
+              }
+              store.assignMeal(date, availableSlot, recipe.id);
+              return {
+                scheduled: true,
+                message: `La recette a été ajoutée au planning pour ${availableSlot === 'midi' ? 'ce midi' : 'ce soir'}.`,
+              };
+            }}
+            onOpenRecipe={(recipe) => setSelectedRecipeId(recipe.id)}
+            onNavigate={navigate}
+          />
+        )}
+
         {activeTab === 'planning' && (
           <PlanningPage
             recipes={state.recipes}
             plans={state.plans}
             canEdit={store.canEditCircle}
             onOpenRecipe={(r) => setSelectedRecipeId(r.id)}
-            onOpenPicker={(day, slot) => setPickerTarget({ day, slot })}
+            onOpenPicker={(date, slot) => setPickerTarget({ date, slot })}
             onRemoveMeal={store.removeMeal}
             onMoveMeal={store.moveMeal}
             onOpenShoppingList={() => setShoppingOpen(true)}
@@ -220,6 +272,9 @@ export default function App() {
             onClearSpace={store.clearSpaceData}
             onChangePassword={store.changePassword}
             onResetPassword={store.resetPassword}
+            onUpdateProfile={store.updateAccountProfile}
+            onUploadAvatar={store.uploadAvatar}
+            onResync={store.refreshData}
             onLogout={async () => {
               await store.logout();
               setSelectedRecipeId(null);
@@ -264,7 +319,7 @@ export default function App() {
         onClose={() => setPickerTarget(null)}
         onPick={(recipeId) => {
           if (pickerTarget) {
-            store.assignMeal(pickerTarget.day, pickerTarget.slot, recipeId);
+            store.assignMeal(pickerTarget.date, pickerTarget.slot, recipeId);
           }
         }}
         onCreateNew={() => {

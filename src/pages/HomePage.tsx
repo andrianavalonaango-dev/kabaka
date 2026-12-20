@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Clock,
@@ -16,7 +16,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { Category, CircleInvitation, PlannedMeal, Recipe, TabRoute } from '../types';
-import { CATEGORY_STYLES, DAY_META } from '../data/seed';
+import { CATEGORY_STYLES } from '../data/seed';
 import { filterRecipes } from '../services/recipeService';
 import { InstallPromptBanner } from '../components/InstallPrompt';
 import { CategoryIcon } from '../components/CategoryIcon';
@@ -47,6 +47,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<Category | 'Toutes'>('Toutes');
+  const [recipePage, setRecipePage] = useState(1);
 
   const recipeOfDay = useMemo(
     () => recipes.find((r) => r.isRecipeOfDay) ?? recipes[0] ?? null,
@@ -58,8 +59,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (latestPlan) {
       const r = recipes.find((rec) => rec.id === latestPlan.recipeId);
       if (r) {
-        const dayFull = DAY_META.find((d) => d.key === latestPlan.day)?.full ?? latestPlan.day;
-        return { recipe: r, label: `${dayFull} · ${latestPlan.slot}`, by: latestPlan.plannedBy };
+        const dateLabel = new Intl.DateTimeFormat('fr-FR', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        }).format(new Date(`${latestPlan.date}T00:00:00`));
+        return { recipe: r, label: `${dateLabel} · ${latestPlan.slot}`, by: latestPlan.plannedBy };
       }
     }
     if (recipes[0]) {
@@ -72,6 +77,16 @@ export const HomePage: React.FC<HomePageProps> = ({
     () => filterRecipes(recipes, query, activeCategory),
     [recipes, query, activeCategory]
   );
+  const pageCount = Math.max(1, Math.ceil(filteredRecipes.length / 4));
+  const pagedRecipes = filteredRecipes.slice((recipePage - 1) * 4, recipePage * 4);
+
+  useEffect(() => {
+    setRecipePage(1);
+  }, [query, activeCategory]);
+
+  useEffect(() => {
+    setRecipePage((page) => Math.min(page, pageCount));
+  }, [pageCount]);
 
   const isFiltering = query.trim().length > 0 || activeCategory !== 'Toutes';
 
@@ -447,7 +462,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
-            {filteredRecipes.map((recipe) => {
+            {pagedRecipes.map((recipe) => {
               const cat = CATEGORY_STYLES[recipe.category];
               return (
                 <div
@@ -503,6 +518,15 @@ export const HomePage: React.FC<HomePageProps> = ({
               );
             })}
           </div>
+        )}
+        {pageCount > 1 && (
+          <nav aria-label="Pagination des recettes" className="flex items-center justify-center gap-1.5 pt-2">
+            {recipePage > 1 && <button type="button" onClick={() => setRecipePage((page) => page - 1)} className="rounded-full px-3 py-2 text-[11px] font-bold text-[#8E0E0E]">← Précédent</button>}
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => (
+              <button key={page} type="button" aria-current={page === recipePage ? 'page' : undefined} onClick={() => setRecipePage(page)} className={`h-8 min-w-8 rounded-full px-2 text-xs font-bold ${page === recipePage ? 'bg-[#8E0E0E] text-white' : 'bg-white text-[#8E0E0E]'}`}>{page}</button>
+            ))}
+            <button type="button" disabled={recipePage === pageCount} onClick={() => setRecipePage((page) => page + 1)} className="rounded-full px-3 py-2 text-[11px] font-bold text-[#8E0E0E] disabled:opacity-35">Suivant →</button>
+          </nav>
         )}
       </section>
     </div>

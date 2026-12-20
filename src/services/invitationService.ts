@@ -28,11 +28,12 @@ export function getPendingInviteToken(): string | null {
 export function clearPendingInviteToken(): void {
   try {
     localStorage.removeItem(PENDING_INVITE_TOKEN_KEY);
-    if (typeof window !== 'undefined' && window.location.search.includes('invite=')) {
+    if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
+      const hadInviteToken = url.searchParams.has('invite') || url.searchParams.has('token');
       url.searchParams.delete('invite');
       url.searchParams.delete('token');
-      window.history.replaceState({}, '', url.pathname + url.search);
+      if (hadInviteToken) window.history.replaceState({}, '', url.pathname + url.search);
     }
   } catch {
     // ignore
@@ -80,9 +81,15 @@ export async function createInvitationRemote(input: {
   if (!sessionUser) {
     return { error: 'Votre session Supabase a expiré. Veuillez vous reconnecter.' };
   }
+  if (sessionUser.id !== input.sender.id) {
+    return { error: 'La session active ne correspond plus au compte qui envoie l’invitation.' };
+  }
 
   const dbRole = mapUiRoleToDb(input.role) === 'viewer' ? 'viewer' : 'editor';
   const recipientEmail = input.recipientEmail.trim().toLowerCase();
+  if (!recipientEmail || recipientEmail === (sessionUser.email ?? '').trim().toLowerCase()) {
+    return { error: 'Saisissez l’adresse email d’un autre membre.' };
+  }
 
   const { data, error } = await supabase
     .from('circle_invitations')
@@ -151,6 +158,8 @@ export async function acceptInvitationByTokenRemote(token: string): Promise<{
   ok: boolean;
   circleId?: string;
   circleName?: string;
+  joined?: boolean;
+  code?: string;
   error?: string;
 }> {
   if (!isSupabaseConfigured || !supabase) {
@@ -167,6 +176,7 @@ export async function acceptInvitationByTokenRemote(token: string): Promise<{
 
   const res = (data ?? {}) as {
     ok?: boolean;
+    joined?: boolean;
     circle_id?: string;
     circle_name?: string;
     error?: string;
@@ -178,10 +188,13 @@ export async function acceptInvitationByTokenRemote(token: string): Promise<{
       invitation_not_found: 'Invitation introuvable ou déjà utilisée.',
       invitation_expired: 'Cette invitation a expiré.',
       email_mismatch: 'Cette invitation est destinée à une autre adresse email.',
+      recipient_email_missing: 'Cette invitation ne contient pas d’adresse email de destinataire.',
+      sender_cannot_accept: 'Vous ne pouvez pas accepter une invitation que vous avez envoyée.',
       circle_not_found: 'Ce cercle n’existe plus.',
     };
     return {
       ok: false,
+      code: res.error,
       error: (res.error && errMap[res.error]) || 'Impossible d’accepter cette invitation.',
     };
   }
@@ -190,6 +203,7 @@ export async function acceptInvitationByTokenRemote(token: string): Promise<{
     ok: true,
     circleId: res.circle_id,
     circleName: res.circle_name,
+    joined: res.joined === true,
   };
 }
 

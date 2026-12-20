@@ -8,7 +8,7 @@ export type MemberRole = 'Propriétaire' | 'Éditeur' | 'Lecteur';
 
 export type Difficulty = 'Facile' | 'Moyen' | 'Élaboré';
 
-export type TabRoute = 'home' | 'planning' | 'import' | 'add' | 'profile';
+export type TabRoute = 'home' | 'planning' | 'suggestion' | 'import' | 'add' | 'profile';
 
 export interface UserAccount {
   id: string;
@@ -16,6 +16,7 @@ export interface UserAccount {
   email: string;
   circleName: string;
   createdAt: string;
+  avatarUrl?: string;
 }
 
 export interface Ingredient {
@@ -51,11 +52,26 @@ export interface Recipe {
 
 export interface PlannedMeal {
   id: string;
+  date: string;
   day: DayKey;
   slot: MealSlot;
   recipeId: string;
   plannedBy: string;
   notes?: string;
+}
+
+export interface MealIdea {
+  id: string;
+  name: string;
+  description: string;
+  emoji: string;
+  createdAt?: string;
+}
+
+export interface MealIdeaInput {
+  name: string;
+  description?: string;
+  emoji?: string;
 }
 
 export interface CircleMember {

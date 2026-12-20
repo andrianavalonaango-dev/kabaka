@@ -7,6 +7,8 @@ import {
   Difficulty,
   Ingredient,
   KabakaState,
+  MealIdea,
+  MealIdeaInput,
   MealSlot,
   MemberRole,
   PlannedMeal,
@@ -14,6 +16,7 @@ import {
   UserAccount,
 } from '../types';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
+import { getDayKeyForDate, getNextDateForDayKey } from '../data/seed';
 
 const AVATAR_PALETTE = [
   'bg-coral-500 text-white',
@@ -92,13 +95,26 @@ function mapDbRecipe(row: Record<string, unknown>): Recipe {
 }
 
 function mapDbPlan(row: Record<string, unknown>): PlannedMeal {
+  const date = typeof row.meal_date === 'string'
+    ? row.meal_date
+    : getNextDateForDayKey(row.day_key as DayKey);
   return {
     id: String(row.id),
-    day: row.day_key as DayKey,
+    date,
+    day: getDayKeyForDate(date),
     slot: mapDbSlotToUi(String(row.slot)),
     recipeId: String(row.recipe_id),
     plannedBy: String(row.planned_by ?? 'Membre'),
     notes: typeof row.notes === 'string' ? row.notes : undefined,
+  };
+}
+function mapDbMealIdea(row: Record<string, unknown>): MealIdea {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ''),
+    description: String(row.description ?? ''),
+    emoji: String(row.emoji ?? '🍽️'),
+    createdAt: String(row.created_at ?? new Date().toISOString()),
   };
 }
 
@@ -379,6 +395,7 @@ export async function upsertMealPlanRemote(
     {
       id: plan.id,
       circle_id: circleId,
+      meal_date: plan.date,
       day_key: plan.day,
       slot: mapUiSlotToDb(plan.slot),
       recipe_id: plan.recipeId,
@@ -386,14 +403,14 @@ export async function upsertMealPlanRemote(
       planned_by_user_id: userId,
       notes: plan.notes ?? null,
     },
-    { onConflict: 'circle_id,day_key,slot' }
+    { onConflict: 'circle_id,meal_date,slot' }
   );
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
 export async function deleteMealPlanRemote(
   circleId: string,
-  day: DayKey,
+  date: string,
   slot: MealSlot
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Supabase non configuré' };
@@ -401,9 +418,128 @@ export async function deleteMealPlanRemote(
     .from('meal_plans')
     .delete()
     .eq('circle_id', circleId)
-    .eq('day_key', day)
+    .eq('meal_date', date)
     .eq('slot', mapUiSlotToDb(slot));
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function fetchMealIdeas(
+  circleId: string
+): Promise<{ ideas: MealIdea[]; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ideas: [], error: 'Supabase non configuré.' };
+  }
+  const { data, error } = await supabase
+    .from('meal_ideas')
+    .select('id, name, description, emoji, created_at')
+    .eq('circle_id', circleId)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error('[Kabaka] Erreur de chargement des plats :', error);
+    return { ideas: [], error: error.message };
+  }
+  return {
+    ideas: (data ?? []).map((row) => mapDbMealIdea(row as Record<string, unknown>)),
+  };
+}
+
+export async function addMealIdea(
+  circleId: string,
+  idea: MealIdeaInput,
+  createdBy?: string
+): Promise<{ idea: MealIdea | null; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { idea: null, error: 'Supabase non configuré.' };
+  }
+  const name = idea.name.trim();
+  if (!name) return { idea: null, error: 'Le nom du plat est obligatoire.' };
+  const { data, error } = await supabase
+    .from('meal_ideas')
+    .insert({
+      circle_id: circleId,
+      created_by: createdBy ?? null,
+      name,
+      description: idea.description?.trim() || null,
+      emoji: idea.emoji?.trim() || '🍽️',
+    })
+    .select('id, name, description, emoji, created_at')
+    .single();
+  if (error) {
+    console.error('[Kabaka] Erreur d’ajout du plat :', error);
+    return { idea: null, error: error.message };
+  }
+  return { idea: mapDbMealIdea(data as Record<string, unknown>) };
+}
+
+export async function addMealIdeasBulk(
+  circleId: string,
+  ideas: MealIdeaInput[],
+  createdBy?: string
+): Promise<{ ideas: MealIdea[]; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ideas: [], error: 'Supabase non configuré.' };
+  }
+  const rows = ideas
+    .map((idea) => ({
+      circle_id: circleId,
+      created_by: createdBy ?? null,
+      name: idea.name.trim(),
+      description: idea.description?.trim() || null,
+      emoji: idea.emoji?.trim() || '🍽️',
+    }))
+    .filter((idea) => idea.name.length > 0);
+  if (rows.length === 0) return { ideas: [] };
+  const { data, error } = await supabase
+    .from('meal_ideas')
+    .insert(rows)
+    .select('id, name, description, emoji, created_at');
+  if (error) {
+    console.error('[Kabaka] Erreur d’ajout groupé des plats :', error);
+    return { ideas: [], error: error.message };
+  }
+  return {
+    ideas: (data ?? []).map((row) => mapDbMealIdea(row as Record<string, unknown>)),
+  };
+}
+
+export async function deleteMealIdea(id: string): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Supabase non configuré.' };
+  }
+  const { data, error } = await supabase
+    .from('meal_ideas')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error('[Kabaka] Erreur de suppression du plat :', error);
+    return { ok: false, error: error.message };
+  }
+  if (!data) return { ok: false, error: 'Plat introuvable ou accès refusé.' };
+  return { ok: true };
+}
+
+export async function resetMealIdeas(
+  circleId: string,
+  ideas: MealIdeaInput[]
+): Promise<{ ideas: MealIdea[]; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ideas: [], error: 'Supabase non configuré.' };
+  }
+  const { error } = await supabase.rpc('reset_meal_ideas', {
+    p_circle_id: circleId,
+    p_ideas: ideas.map((idea) => ({
+      name: idea.name.trim(),
+      description: idea.description?.trim() || null,
+      emoji: idea.emoji?.trim() || '🍽️',
+    })),
+  });
+  if (error) {
+    console.error('[Kabaka] Erreur de réinitialisation des plats :', error);
+    return { ideas: [], error: error.message };
+  }
+  return fetchMealIdeas(circleId);
 }
 
 export async function insertActivityRemote(
@@ -465,7 +601,8 @@ export async function removeMemberRemote(
 
 export function subscribeCircleRealtime(
   circleId: string,
-  onSyncNeeded: () => void
+  onSyncNeeded: () => void,
+  onMealIdeasSyncNeeded: () => void = onSyncNeeded
 ): () => void {
   if (!isSupabaseConfigured || !supabase) return () => {};
 
@@ -480,6 +617,11 @@ export function subscribeCircleRealtime(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'meal_plans', filter: `circle_id=eq.${circleId}` },
       onSyncNeeded
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'meal_ideas', filter: `circle_id=eq.${circleId}` },
+      onMealIdeasSyncNeeded
     )
     .on(
       'postgres_changes',

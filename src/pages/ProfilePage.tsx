@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  Camera,
+  ChevronDown,
   Users,
   UserPlus,
   Copy,
@@ -12,6 +14,12 @@ import {
   Database,
   LogOut,
   Activity,
+  Settings,
+  RefreshCw,
+  SlidersHorizontal,
+  Bell,
+  Moon,
+  Info,
   Lock,
   Eye,
   EyeOff,
@@ -61,6 +69,9 @@ interface ProfilePageProps {
   onLogout: () => Promise<void> | void;
   onChangePassword: (newPassword: string) => Promise<{ ok?: boolean; error?: string }>;
   onResetPassword: (email: string) => Promise<{ ok?: boolean; message?: string; error?: string }>;
+  onUpdateProfile: (name: string) => Promise<UserAccount | null>;
+  onUploadAvatar: (file: File) => Promise<{ user?: UserAccount; error?: string }>;
+  onResync: () => Promise<void>;
   onNotify: (msg: string, tone?: 'coral' | 'mint') => void;
 }
 
@@ -89,8 +100,30 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onLogout,
   onChangePassword,
   onResetPassword,
+  onUpdateProfile,
+  onUploadAvatar,
+  onResync,
   onNotify,
 }) => {
+  const [activePanel, setActivePanel] = useState<'circle' | 'account' | 'settings'>('circle');
+  const [profileName, setProfileName] = useState(currentUser.name);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [avatarLoading, setAvatarLoading] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const [preferences, setPreferences] = useState(() => {
+    try {
+      return {
+        mealReminders: localStorage.getItem('kabaka_pref_mealReminders') !== 'false',
+        circleActivity: localStorage.getItem('kabaka_pref_circleActivity') !== 'false',
+        theme: localStorage.getItem('kabaka_pref_theme') === 'dark' ? 'dark' : 'light',
+        diet: localStorage.getItem('kabaka_pref_diet') || 'Aucun',
+      };
+    } catch {
+      return { mealReminders: true, circleActivity: true, theme: 'light', diet: 'Aucun' };
+    }
+  });
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -113,6 +146,25 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [pwdSuccess, setPwdSuccess] = useState<string | null>(null);
 
   const backendMode = getBackendMode();
+  const pendingInvitationCount =
+    incomingInvitations.filter((invitation) => invitation.status === 'pending').length +
+    outgoingInvitations.filter((invitation) => invitation.status === 'pending').length;
+
+  React.useEffect(() => {
+    document.documentElement.dataset.theme = preferences.theme === 'dark' ? 'dark' : 'light';
+  }, [preferences.theme]);
+
+  const persistPreference = (key: string, value: string | boolean) => {
+    setPreferences((previous) => ({ ...previous, [key]: value }));
+    if (key === 'theme') {
+      document.documentElement.dataset.theme = value === 'dark' ? 'dark' : 'light';
+    }
+    try {
+      localStorage.setItem(`kabaka_pref_${key}`, String(value));
+    } catch {
+      onNotify('Préférence non enregistrée sur cet appareil.', 'coral');
+    }
+  };
 
   const handleCopyInviteLink = async () => {
     const link = buildInviteLink(inviteCode, circleName, currentUser.name);
@@ -149,178 +201,52 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   return (
     <div className="px-5 pt-safe pb-28 space-y-5 animate-screen">
       {/* Header */}
-      <header className="flex items-center justify-between pt-2">
-        <div>
+      <header className="flex items-start justify-between gap-3 pt-2">
+        <div className="min-w-0 space-y-2">
           <h1 className="text-[24px] font-extrabold text-ink-900 tracking-tight leading-none">
-            Cercle & Compte
+            {activePanel === 'circle' ? 'Cercle Familial' : activePanel === 'account' ? 'Mon compte' : 'Paramètres'}
           </h1>
-          <p className="text-[12px] text-ink-500 mt-1">
-            {currentUser.email}
-          </p>
+          {activePanel === 'circle' ? (
+            editingCircle ? (
+              <form onSubmit={(event) => { event.preventDefault(); onUpdateCircleName(circleDraft); setEditingCircle(false); }} className="flex items-center gap-2">
+                <input value={circleDraft} onChange={(event) => setCircleDraft(event.target.value)} aria-label="Nom du cercle" className="h-9 min-w-0 rounded-full border border-[#F5DFCC] bg-white px-3 text-xs font-bold text-ink-900" />
+                <button type="submit" className="rounded-full bg-[#8E0E0E] px-3 py-2 text-[11px] font-bold text-white">OK</button>
+              </form>
+            ) : (
+              <button type="button" onClick={() => { setCircleDraft(circleName); setEditingCircle(true); }} className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-[#FFF2E6] px-3 py-1.5 text-[11px] font-bold text-[#8E0E0E]">
+                <Users className="h-3.5 w-3.5 shrink-0" />{circleName}
+              </button>
+            )
+          ) : <p className="text-[12px] text-ink-500">{currentUser.email}</p>}
         </div>
-        {canEditCircle && (
-          <button
-            type="button"
-            onClick={() => setShowInviteForm((v) => !v)}
-            className="px-3.5 py-2 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-[12px] font-bold flex items-center gap-1.5 shadow-coral transition-colors"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Inviter
-          </button>
-        )}
       </header>
 
       <InstallPromptBanner />
 
-      {/* Circle identity card */}
-      <section className="bg-gradient-to-br from-[#FFF2E6] to-white rounded-[28px] p-4 shadow-soft border border-coral-100 space-y-3.5">
-        <div className="flex items-center gap-3.5">
-          <div className="w-14 h-14 rounded-2xl bg-coral-500 text-white flex items-center justify-center shadow-coral shrink-0">
-            <Users className="w-7 h-7" />
-          </div>
-          <div className="flex-1 min-w-0">
-            {editingCircle ? (
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={circleDraft}
-                  onChange={(e) => setCircleDraft(e.target.value)}
-                  className="flex-1 min-w-0 px-2.5 py-1 rounded-xl border border-coral-300 text-sm font-bold text-ink-900 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateCircleName(circleDraft);
-                    setEditingCircle(false);
-                  }}
-                  className="px-2.5 py-1 rounded-xl bg-coral-500 text-white text-xs font-bold"
-                >
-                  OK
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setCircleDraft(circleName);
-                  setEditingCircle(true);
-                }}
-                className="text-left group"
-              >
-                <h2 className="text-[18px] font-extrabold text-ink-900 leading-tight group-hover:text-coral-500 transition-colors">
-                  {circleName}
-                </h2>
-              </button>
-            )}
-            <p className="text-[12px] text-ink-500 mt-0.5">
-              {members.length} {members.length <= 1 ? 'membre' : 'membres'} · {recipes.length}{' '}
-              {recipes.length <= 1 ? 'recette' : 'recettes'}
-            </p>
-          </div>
-        </div>
-
-        {/* Invite link box */}
-        <div className="flex items-center gap-2 bg-white rounded-2xl px-3.5 py-2.5 border border-mint-100">
-          <div className="flex-1 min-w-0">
-            <p className="text-[10.5px] font-semibold text-ink-400">Code d’invitation</p>
-            <p className="text-[13.5px] font-extrabold text-ink-900 tracking-wide">
-              {inviteCode}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleCopyInviteLink}
-            className="px-3 py-1.5 rounded-xl bg-mint-100 hover:bg-mint-200 text-mint-600 text-[11.5px] font-bold flex items-center gap-1.5 transition-colors shrink-0"
-          >
-            {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedLink ? 'Copié' : 'Copier le lien'}
+      <nav aria-label="Espace personnel" className="grid grid-cols-3 gap-1 rounded-2xl bg-[#F2E9DF] p-1">
+        {([
+          ['circle', 'Cercle'],
+          ['account', 'Mon compte'],
+          ['settings', 'Paramètres'],
+        ] as const).map(([panel, label]) => (
+          <button key={panel} type="button" onClick={() => setActivePanel(panel)} aria-current={activePanel === panel ? 'page' : undefined} className={`rounded-xl py-2 text-[11px] font-bold transition-colors ${activePanel === panel ? 'bg-white text-[#8E0E0E] shadow-sm' : 'text-[#7A6F6A]'}`}>
+            {label}
           </button>
-        </div>
-      </section>
+        ))}
+      </nav>
 
-      {/* Invite form */}
-      {showInviteForm && (
-        <form
-          onSubmit={handleInviteSubmit}
-          className="bg-white rounded-[26px] p-4 shadow-soft border border-coral-200/70 space-y-3 animate-pop"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-[14.5px] font-extrabold text-ink-900">Inviter un proche</h3>
-            <button
-              type="button"
-              onClick={() => setShowInviteForm(false)}
-              className="p-1 text-ink-400 hover:text-ink-600"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Prénom ou surnom"
-            className="w-full h-11 px-3.5 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[13.5px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
-          />
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Adresse email"
-            className="w-full h-11 px-3.5 rounded-2xl border border-gray-200 bg-[#FAF6F0] text-[13.5px] focus:outline-none focus:ring-2 focus:ring-coral-400/40"
-          />
-
-          <div className="flex items-center gap-2">
-            {(['Éditeur', 'Lecteur'] as MemberRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRole(r)}
-                className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${
-                  role === r
-                    ? 'bg-coral-50 text-coral-600 border-coral-300'
-                    : 'bg-white text-ink-500 border-gray-200'
-                }`}
-              >
-                {r === 'Éditeur' ? 'Éditeur (ajoute & planifie)' : 'Lecteur (consulte)'}
-              </button>
-            ))}
-          </div>
-
-          {inviteError && (
-            <p className="text-[12px] font-semibold text-red-600 bg-red-50 border border-red-200/70 rounded-xl px-3 py-2">
-              {inviteError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={inviteLoading}
-            className="w-full h-11 rounded-2xl bg-coral-500 hover:bg-coral-600 disabled:opacity-65 text-white text-sm font-bold shadow-coral transition-colors"
-          >
-            {inviteLoading ? 'Envoi en cours...' : 'Envoyer l’invitation'}
-          </button>
-        </form>
-      )}
-
+      {activePanel === 'circle' && <>
       {/* Espace Invitations (reçues & envoyées) */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-[15.5px] font-extrabold text-ink-900 flex items-center gap-1.5">
+      <details open className="space-y-3 rounded-2xl border border-[#F5DFCC]/80 bg-white p-3.5 shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-0.5 [&::-webkit-details-marker]:hidden">
+          <h2 className="text-[13px] font-extrabold text-ink-900 flex items-center gap-1.5">
             <Mail className="w-4 h-4 text-coral-500" />
-            Espace Invitations
+            Invitations ({pendingInvitationCount} en attente)
           </h2>
-          {incomingInvitations.filter((i) => i.status === 'pending').length > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-coral-500 text-white text-[10.5px] font-bold">
-              {incomingInvitations.filter((i) => i.status === 'pending').length} nouvelle
-              {incomingInvitations.filter((i) => i.status === 'pending').length > 1 ? 's' : ''}
-            </span>
-          )}
-        </div>
+          <ChevronDown className="h-4 w-4 shrink-0 text-ink-400" />
+        </summary>
 
-        <div className="bg-white rounded-[26px] p-3.5 shadow-card border border-mint-100/80 space-y-3.5">
+        <div className="space-y-3.5 border-t border-[#F5DFCC]/70 pt-3">
           {/* Invitations reçues */}
           <div className="space-y-2">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-mint-600 flex items-center gap-1.5 px-0.5">
@@ -337,37 +263,26 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 {incomingInvitations
                   .filter((i) => i.status === 'pending')
                   .map((inv) => (
-                    <div
-                      key={inv.id}
-                      className="rounded-2xl p-3 bg-gradient-to-br from-[#FFF2E6] to-white border border-coral-200/80 space-y-2.5 animate-pop"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-[13.5px] font-extrabold text-ink-900 truncate">
-                            {inv.circleName}
-                          </p>
-                          <p className="text-[11.5px] text-ink-500">
-                            Invité par <span className="font-bold text-ink-700">{inv.senderName}</span> · Rôle{' '}
-                            <span className="font-semibold text-coral-600">{inv.role}</span>
-                          </p>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full bg-coral-100 text-coral-600 text-[10px] font-bold shrink-0">
-                          {inv.inviteCode}
-                        </span>
+                    <div key={inv.id} className="flex items-center gap-2.5 rounded-xl border border-[#F5DFCC]/70 bg-[#FFFDFB] p-2.5 animate-pop">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFF2E6] text-[11px] font-extrabold text-[#8E0E0E]">
+                        {inv.senderName.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12px] font-extrabold text-ink-900">{inv.circleName}</p>
+                        <p className="truncate text-[10.5px] text-ink-500">{inv.senderName} · {inv.role} · {inv.inviteCode}</p>
                       </div>
-
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => onDeclineInvitation(inv.id)}
-                          className="h-9 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-ink-600 text-[12px] font-bold transition-colors"
+                          className="h-8 rounded-lg border border-[#E8C9B6] bg-white px-2.5 text-[10.5px] font-bold text-[#8E0E0E] transition-colors hover:bg-[#FFF2E6]"
                         >
                           Refuser
                         </button>
                         <button
                           type="button"
                           onClick={() => void onAcceptInvitation(inv)}
-                          className="h-9 rounded-xl bg-coral-500 hover:bg-coral-600 text-white text-[12px] font-bold shadow-sm transition-colors"
+                          className="h-8 rounded-lg bg-[#8E0E0E] px-2.5 text-[10.5px] font-bold text-white transition-colors hover:bg-[#730B0B]"
                         >
                           Accepter
                         </button>
@@ -387,7 +302,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             {outgoingInvitations.length === 0 ? (
               <p className="text-[12px] text-ink-400 bg-gray-50 rounded-2xl px-3 py-2.5">
-                Utilisez le bouton <span className="font-semibold text-ink-600">Inviter</span> en haut à droite pour envoyer une invitation par email.
+                Aucune invitation envoyée pour le moment.
               </p>
             ) : (
               <div className="divide-y divide-gray-100">
@@ -457,25 +372,33 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             )}
           </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#F5DFCC]/70 pt-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold text-ink-400">Code du cercle</p>
+              <p className="truncate text-[12px] font-extrabold tracking-wide text-ink-900">{inviteCode}</p>
+            </div>
+            <button type="button" onClick={handleCopyInviteLink} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E8C9B6] px-3 py-2 text-[10.5px] font-bold text-[#8E0E0E] hover:bg-[#FFF2E6]">
+              {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedLink ? 'Copié' : 'Copier le lien'}
+            </button>
+          </div>
         </div>
-      </section>
+      </details>
 
       {/* Members list */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-[15.5px] font-extrabold text-ink-900">Membres du cercle</h2>
-          <span className="text-[11px] font-semibold text-ink-400">
-            Actif : {activeUser || currentUser.name}
-          </span>
-        </div>
+      <details open className="space-y-3 rounded-2xl border border-[#F5DFCC]/80 bg-white p-3.5 shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-0.5 [&::-webkit-details-marker]:hidden">
+          <h2 className="text-[13px] font-extrabold text-ink-900">Membres du cercle ({members.length})</h2>
+          <ChevronDown className="h-4 w-4 shrink-0 text-ink-400" />
+        </summary>
 
-        <div className="bg-white rounded-[26px] p-2 shadow-card border border-mint-100/80 divide-y divide-gray-100">
+        <div className="divide-y divide-[#F5DFCC]/70 border-t border-[#F5DFCC]/70 pt-1">
           {members.map((member) => {
             const isActive = member.name === activeUser;
             return (
-              <div key={member.id} className="flex items-center gap-3 p-2.5">
+              <div key={member.id} className="flex items-center gap-2.5 py-3">
                 <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${member.avatarColor}`}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${member.avatarColor}`}
                 >
                   {member.avatarInitials}
                 </div>
@@ -483,34 +406,36 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <div className="flex items-center gap-1.5">
                     <p className="text-[13.5px] font-bold text-ink-900 truncate">{member.name}</p>
                     {isActive && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-mint-100 text-mint-600 text-[9.5px] font-bold">
+                      <span className="rounded-full bg-[#FFF2E6] px-1.5 py-0.5 text-[9px] font-bold text-[#8E0E0E]">
                         Vous
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-400 truncate">
-                    {member.status === 'Invitation envoyée' ? 'Invitation en attente · ' : ''}
-                    {member.email}
-                  </p>
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                    <p className="truncate text-[10.5px] text-ink-400">{member.email}</p>
+                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${member.status === 'Actif' ? 'bg-green-50 text-green-700' : 'bg-[#FFF2E6] text-[#8E0E0E]'}`}>
+                      {member.status === 'Actif' ? 'Actif' : 'Invitation'}
+                    </span>
+                  </div>
                 </div>
 
                 {member.role === 'Propriétaire' ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-coral-50 text-coral-600 text-[10.5px] font-bold shrink-0">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFF2E6] px-2 py-1 text-[10px] font-bold text-[#8E0E0E]">
                     <Shield className="w-3 h-3" />
-                    Admin
+                    Propriétaire
                   </span>
                 ) : currentUserRole === 'Propriétaire' ? (
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex shrink-0 items-center gap-1">
                     <select
                       aria-label={`Rôle de ${member.name}`}
                       value={member.role}
                       onChange={(e) =>
                         onUpdateMemberRole(member.id, e.target.value as MemberRole)
                       }
-                      className="text-[11px] font-bold bg-mint-50 text-ink-700 rounded-lg px-2 py-1 border border-mint-200 focus:outline-none"
+                      className="max-w-[94px] rounded-lg border border-[#F5DFCC] bg-[#FAF6F0] px-2 py-1.5 text-[10px] font-bold text-ink-700 focus:outline-none"
                     >
                       <option value="Éditeur">Éditeur</option>
-                      <option value="Lecteur">Lecteur</option>
+                      <option value="Lecteur">Membre</option>
                     </select>
                     <button
                       type="button"
@@ -522,8 +447,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <span className="px-2.5 py-1 rounded-full bg-mint-50 text-ink-600 text-[10.5px] font-bold shrink-0">
-                    {member.role}
+                  <span className="shrink-0 rounded-full bg-[#FFF2E6] px-2 py-1 text-[10px] font-bold text-[#8E0E0E]">
+                    {member.role === 'Lecteur' ? 'Membre' : member.role}
                   </span>
                 )}
               </div>
@@ -561,15 +486,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               ))}
           </div>
         )}
-      </section>
+      </details>
 
       {/* Activity Feed */}
-      <section className="space-y-2.5">
-        <h2 className="text-[15.5px] font-extrabold text-ink-900 px-0.5">Fil d’activité</h2>
+      <details className="space-y-3 rounded-2xl border border-[#F5DFCC]/80 bg-white p-3.5 shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-0.5 [&::-webkit-details-marker]:hidden">
+          <h2 className="text-[13px] font-extrabold text-ink-900">Fil d’actualité ({activities.length})</h2>
+          <ChevronDown className="h-4 w-4 shrink-0 text-ink-400" />
+        </summary>
 
         {activities.length === 0 ? (
-          <div className="bg-white rounded-3xl p-4 border border-dashed border-mint-200 shadow-card flex items-start gap-3">
-            <span className="w-10 h-10 rounded-2xl bg-pastel-lavender text-pastel-lavender-text flex items-center justify-center shrink-0">
+          <div className="flex items-start gap-3 border-t border-[#F5DFCC]/70 pt-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFF2E6] text-[#8E0E0E]">
               <Activity className="w-5 h-5" strokeWidth={1.9} />
             </span>
             <div className="space-y-1">
@@ -590,7 +518,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               return (
                 <div
                   key={act.id}
-                  className="bg-white rounded-2xl p-3.5 shadow-card border border-mint-100/80 flex items-center gap-3"
+                  className="flex items-center gap-3 rounded-xl border border-[#F5DFCC]/70 bg-[#FFFDFB] p-3"
                 >
                   <div className="w-9 h-9 rounded-full bg-pastel-lavender text-pastel-lavender-text text-xs font-extrabold flex items-center justify-center shrink-0">
                     {act.memberName.slice(0, 2).toUpperCase()}
@@ -616,10 +544,87 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             })}
           </div>
         )}
-      </section>
+      </details>
+      {canEditCircle && (
+        <div className="space-y-3 pt-1">
+          {showInviteForm && (
+            <form onSubmit={handleInviteSubmit} className="animate-pop space-y-3 rounded-2xl border border-[#F5DFCC]/80 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[13px] font-extrabold text-ink-900">Inviter un proche dans {circleName}</h3>
+                <span className="rounded-full bg-[#FFF2E6] px-2.5 py-1 text-[10px] font-bold text-[#8E0E0E]">{currentUserRole}</span>
+              </div>
+              <input type="text" required value={name} onChange={(event) => setName(event.target.value)} placeholder="Prénom ou surnom" aria-label="Prénom ou surnom" className="h-11 w-full rounded-xl border border-[#F5DFCC] bg-[#FAF6F0] px-3.5 text-[12px] focus:outline-none focus:ring-2 focus:ring-[#8E0E0E]/20" />
+              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Adresse email" aria-label="Adresse email" className="h-11 w-full rounded-xl border border-[#F5DFCC] bg-[#FAF6F0] px-3.5 text-[12px] focus:outline-none focus:ring-2 focus:ring-[#8E0E0E]/20" />
+              <div className="grid grid-cols-2 gap-2">
+                {(['Éditeur', 'Lecteur'] as MemberRole[]).map((memberRole) => (
+                  <button key={memberRole} type="button" onClick={() => setRole(memberRole)} aria-pressed={role === memberRole} className={`rounded-xl border px-2 py-2 text-[10.5px] font-bold ${role === memberRole ? 'border-[#8E0E0E] bg-[#FFF2E6] text-[#8E0E0E]' : 'border-[#F5DFCC] bg-white text-ink-500'}`}>
+                    {memberRole === 'Lecteur' ? 'Membre (lecture)' : 'Éditeur'}
+                  </button>
+                ))}
+              </div>
+              {inviteError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-600">{inviteError}</p>}
+              <button type="submit" disabled={inviteLoading} className="flex h-11 w-full items-center justify-center rounded-xl bg-[#8E0E0E] text-[12px] font-bold text-white hover:bg-[#730B0B] disabled:opacity-60">
+                {inviteLoading ? 'Envoi en cours…' : 'Envoyer l’invitation'}
+              </button>
+            </form>
+          )}
+          <button type="button" onClick={() => { setShowInviteForm((open) => !open); setInviteError(null); }} aria-expanded={showInviteForm} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#8E0E0E] bg-white px-4 py-3 text-[13px] font-bold text-[#8E0E0E] transition-colors hover:bg-[#FFF2E6]">
+            {showInviteForm ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+            {showInviteForm ? 'Fermer le formulaire' : 'Inviter un membre'}
+          </button>
+        </div>
+      )}
+      </>}
 
       {/* Security & Password Settings */}
-      <section className="bg-white rounded-3xl p-4 shadow-card border border-mint-100/80 space-y-3">
+      {activePanel === 'account' && <>
+      <section className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-4 shadow-card space-y-4">
+        <div className="flex items-center gap-4">
+          <div className="relative h-[72px] w-[72px] shrink-0">
+            {(avatarPreview || currentUser.avatarUrl) ? <img src={avatarPreview || currentUser.avatarUrl} alt="Aperçu de la photo de profil" className="h-full w-full rounded-full object-cover" /> : <div className="flex h-full w-full items-center justify-center rounded-full bg-[#FFF2E6] text-xl font-extrabold text-[#8E0E0E]">{currentUser.name.slice(0, 2).toUpperCase()}</div>}
+            <button type="button" title="Modifier la photo de profil" aria-label="Modifier la photo de profil" onClick={() => avatarInput.current?.click()} className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#8E0E0E] text-white shadow-sm"><Camera className="h-4 w-4" /></button>
+            <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setAvatarError(null);
+              if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+                setAvatarError(file.size > 5 * 1024 * 1024 ? 'L’image ne doit pas dépasser 5 Mo.' : 'Choisissez une image JPG, PNG ou WebP.');
+                event.target.value = '';
+                return;
+              }
+              const preview = URL.createObjectURL(file);
+              setAvatarPreview(preview);
+              setAvatarLoading(true);
+              const result = await onUploadAvatar(file);
+              setAvatarLoading(false);
+              URL.revokeObjectURL(preview);
+              setAvatarPreview(null);
+              event.target.value = '';
+              if (result.error) setAvatarError(result.error);
+              else onNotify('Photo de profil mise à jour', 'mint');
+            }} />
+          </div>
+          <div className="min-w-0 flex-1">
+            {editingProfile ? <input value={profileName} onChange={(event) => setProfileName(event.target.value)} aria-label="Nom affiché" className="h-10 w-full rounded-xl border border-[#F5DFCC] px-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#8E0E0E]/20" /> : <p className="truncate text-lg font-extrabold text-ink-900">{currentUser.name}</p>}
+            <p className="truncate text-xs text-ink-500">{currentUser.email}</p>
+            <p className="mt-1 text-[11px] font-semibold text-[#8E0E0E]">Cercle actif · {circleName}</p>
+          </div>
+        </div>
+        {avatarLoading && <p className="text-xs font-semibold text-[#8E0E0E]">Envoi de la photo…</p>}
+        {avatarError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{avatarError}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={async () => {
+            if (editingProfile) {
+              const updated = await onUpdateProfile(profileName);
+              if (updated) { setProfileName(updated.name); setEditingProfile(false); onNotify('Profil mis à jour', 'mint'); }
+              else onNotify('Impossible de mettre à jour le profil', 'coral');
+            } else setEditingProfile(true);
+          }} className="rounded-xl border border-[#F5DFCC] px-3 py-2.5 text-xs font-bold text-[#8E0E0E]">{editingProfile ? 'Enregistrer mon profil' : 'Modifier mon profil'}</button>
+          <button type="button" onClick={() => setShowPasswordPanel(true)} className="rounded-xl bg-[#FFF2E6] px-3 py-2.5 text-xs font-bold text-[#8E0E0E]">Changer le mot de passe</button>
+        </div>
+      </section>
+      </>}
+      {activePanel === 'account' && <section className="bg-white rounded-3xl p-4 shadow-card border border-mint-100/80 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className="w-9 h-9 rounded-2xl bg-coral-50 text-coral-500 flex items-center justify-center shrink-0">
@@ -788,10 +793,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </button>
           </form>
         )}
-      </section>
+      </section>}
 
       {/* Account, Offline status & Clear space */}
-      <section className="bg-white rounded-3xl p-4 shadow-card border border-mint-100/80 space-y-3">
+      {activePanel === 'account' && <section className="bg-white rounded-3xl p-4 shadow-card border border-mint-100/80 space-y-3">
         <div className="flex items-center justify-between text-xs">
           <span className="flex items-center gap-2 font-semibold text-ink-600">
             <WifiOff className="w-4 h-4 text-mint-600" />
@@ -829,7 +834,44 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             Se déconnecter
           </button>
         </div>
-      </section>
+      </section>}
+
+      {activePanel === 'settings' && <>
+        <section className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-4 shadow-card space-y-4">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink-900"><Bell className="h-4 w-4 text-[#8E0E0E]" />Notifications</h2>
+          {([
+            ['mealReminders', 'Rappels des repas'],
+            ['circleActivity', 'Activité du cercle'],
+          ] as const).map(([key, label]) => (
+            <label key={key} className="flex items-center justify-between gap-3 text-xs font-semibold text-ink-700">
+              {label}
+              <input type="checkbox" role="switch" checked={Boolean(preferences[key])} onChange={(event) => persistPreference(key, event.target.checked)} className="h-4 w-4 accent-[#8E0E0E]" />
+            </label>
+          ))}
+        </section>
+
+        <section className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-4 shadow-card space-y-4">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink-900"><SlidersHorizontal className="h-4 w-4 text-[#8E0E0E]" />Préférences</h2>
+          <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink-700"><span className="flex items-center gap-2"><Moon className="h-4 w-4 text-[#8E0E0E]" />Thème</span><select value={String(preferences.theme)} onChange={(event) => persistPreference('theme', event.target.value)} className="rounded-xl border border-[#F5DFCC] bg-[#FAF6F0] px-2.5 py-2 text-xs"><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+          <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink-700"><span>Régime par défaut</span><select value={String(preferences.diet)} onChange={(event) => persistPreference('diet', event.target.value)} className="max-w-[170px] rounded-xl border border-[#F5DFCC] bg-[#FAF6F0] px-2.5 py-2 text-xs"><option>Aucun</option><option>Végétarien</option><option>Végétalien</option><option>Sans gluten</option><option>Sans lactose</option></select></label>
+        </section>
+
+        <section className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-4 shadow-card space-y-3">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink-900"><Database className="h-4 w-4 text-[#8E0E0E]" />Données & synchronisation</h2>
+          <div className="flex items-center justify-between text-xs"><span className="font-semibold text-ink-600">Stockage actif</span><span className="rounded-full bg-[#FFF2E6] px-2.5 py-1 font-bold text-[#8E0E0E]">{backendMode === 'supabase' ? 'Supabase' : 'Local'}</span></div>
+          <div className="flex items-center justify-between text-xs"><span className="font-semibold text-ink-600">Connexion</span><span className={`rounded-full px-2.5 py-1 font-bold ${navigator.onLine ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{navigator.onLine ? 'En ligne' : 'Hors ligne'}</span></div>
+          <button type="button" onClick={async () => { await onResync(); onNotify('Synchronisation terminée', 'mint'); }} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#F5DFCC] text-xs font-bold text-[#8E0E0E]"><RefreshCw className="h-4 w-4" />Resynchroniser</button>
+        </section>
+
+        <section className="rounded-3xl border border-[#F5DFCC]/80 bg-white p-4 shadow-card space-y-2 text-xs text-ink-600">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink-900"><Info className="h-4 w-4 text-[#8E0E0E]" />À propos</h2>
+          <p>Kabaka · Version 1.0.0</p>
+          <details className="border-t border-[#F5DFCC] pt-2">
+            <summary className="cursor-pointer font-bold text-[#8E0E0E]">Mentions légales</summary>
+            <p className="pt-2 leading-relaxed">Les coordonnées de l’éditeur et de l’hébergeur doivent être renseignées par le responsable du service avant sa diffusion publique.</p>
+          </details>
+        </section>
+      </>}
     </div>
   );
 };

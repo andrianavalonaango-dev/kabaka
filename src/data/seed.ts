@@ -56,7 +56,56 @@ export function getTodayDayKey(): DayKey {
   return found ? found.key : 'mer';
 }
 
-export function getWeekDates(): { key: DayKey; short: string; full: string; dateNum: number; isToday: boolean }[] {
+export function formatDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function parseDateKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+export function getDayKeyForDate(dateKey: string): DayKey {
+  const jsDay = parseDateKey(dateKey).getDay();
+  return DAY_META.find((meta) => meta.jsDay === jsDay)?.key ?? 'mer';
+}
+
+export function getNextDateForDayKey(dayKey: DayKey, from = new Date()): string {
+  const targetJsDay = DAY_META.find((meta) => meta.key === dayKey)?.jsDay ?? 3;
+  const date = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  const offset = (targetJsDay - date.getDay() + 7) % 7;
+  date.setDate(date.getDate() + offset);
+  return formatDateKey(date);
+}
+
+export function getUpcomingDates(count = 7, from = new Date()): {
+  key: DayKey;
+  date: string;
+  short: string;
+  full: string;
+  dateNum: number;
+  isToday: boolean;
+}[] {
+  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    const meta = DAY_META.find((day) => day.jsDay === date.getDay()) ?? DAY_META[2];
+    return {
+      key: meta.key,
+      date: formatDateKey(date),
+      short: meta.short,
+      full: meta.full,
+      dateNum: date.getDate(),
+      isToday: index === 0,
+    };
+  });
+}
+
+export function getWeekDates(): { key: DayKey; date: string; short: string; full: string; dateNum: number; isToday: boolean }[] {
   const today = new Date();
   const currentJsDay = today.getDay();
   const diffToMonday = currentJsDay === 0 ? -6 : 1 - currentJsDay;
@@ -69,6 +118,7 @@ export function getWeekDates(): { key: DayKey; short: string; full: string; date
     d.setDate(monday.getDate() + idx);
     return {
       key: meta.key,
+      date: formatDateKey(d),
       short: meta.short,
       full: meta.full,
       dateNum: d.getDate(),
